@@ -325,8 +325,12 @@ describe("SecureExam HTTP API", () => {
     async function violate(run: { id: string; sessionId: string }) {
       const path = "/api/attempts/" + run.id;
       const options = { cookie: candidate, method: "POST", data: { sessionId: run.sessionId } };
+      expect((await request(path + "/events", { ...options, data: { ...options.data, type: "tab_shortcut_blocked" } })).status).toBe(200);
       expect((await request(path + "/events", { ...options, data: { ...options.data, type: "fullscreen_exit" } })).status).toBe(200);
-      await engine!.query("update attempts set pending_integrity_at = now() - interval '4 seconds' where id = $1", [run.id]);
+      // Inside the 20-second grace the attempt keeps going; after it, strict mode voids it.
+      await engine!.query("update attempts set pending_integrity_at = now() - interval '15 seconds' where id = $1", [run.id]);
+      expect(await request(path + "/violation", options)).toMatchObject({ status: 200, data: { status: "in_progress" } });
+      await engine!.query("update attempts set pending_integrity_at = now() - interval '21 seconds' where id = $1", [run.id]);
       expect(await request(path + "/violation", options)).toMatchObject({ status: 200, data: { status: "voided" } });
     }
     await violate(first.data);

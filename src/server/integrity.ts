@@ -5,12 +5,14 @@ import type { z } from "zod";
 import { audit } from "./admin";
 import type { Tx } from "./database";
 import { fail } from "./errors";
+import { AWAY_GRACE_SECONDS } from "@/lib/contracts/core";
 
 type Attempt = typeof attempts.$inferSelect;
 type Event = z.infer<typeof eventInput>;
 
 const heartbeatToleranceMs = 25_000;
-const awayGraceMs = 3_000;
+/** Shared with the exam workspace, which shows the same countdown. */
+const awayGraceMs = AWAY_GRACE_SECONDS * 1_000;
 export const normalSaveGrace = 5_000;
 export const offlineSaveGrace = 120_000;
 const departure = new Set(["fullscreen_exit", "visibility_hidden", "window_blur"]);

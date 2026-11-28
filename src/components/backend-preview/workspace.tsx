@@ -2,21 +2,24 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import type { AnswerResponse, AttemptState, CandidateQuestion } from "@/lib/contracts/core";
+import { AWAY_GRACE_SECONDS, type AnswerResponse, type AttemptState, type CandidateQuestion } from "@/lib/contracts/core";
 import type { WorkspacePreferences } from "@/lib/contracts/operations";
 import { clearAcknowledged, putDraft, readDrafts, type Change } from "@/hooks/exam-offline";
 import { Feedback, Heading, Status } from "./common";
 import { message, request, RequestError, useResource } from "./client";
 import { isDesktop } from "./device";
 import { monitorCamera, stopCamera } from "./camera";
-import { Ban, CloudCheck, Lock, Maximize, Sparkles } from "lucide-react";
+import { AppWindow, Ban, CloudCheck, Lock, Maximize, Sparkles } from "lucide-react";
 import { Confetti } from "@/components/fun/confetti";
 import { ResultMood } from "@/components/fun/result-mood";
-import { PlaneSticker, RocketSticker, ShieldSticker } from "@/components/fun/stickers";
+import { HourglassSticker, PlaneSticker, RocketSticker, ShieldSticker } from "@/components/fun/stickers";
 
 type Props = { attemptId: string; userId: string; name: string; back: string; sandbox?: boolean; allowPaste?: boolean; cameraRequired?: boolean; title?: string };
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-type Signal = "fullscreen_exit" | "visibility_hidden" | "window_blur" | "return" | "paste_blocked" | "copy_blocked" | "cut_blocked"
+/** A departure from the exam: when it started and, once the candidate is back, when they returned. */
+type Away = { since: number; back: number | null };
+type KeyboardLock = { lock?: () => Promise<void>; unlock?: () => void };
+type Signal = "fullscreen_exit" | "visibility_hidden" | "window_blur" | "return" | "paste_blocked" | "tab_shortcut_blocked" | "copy_blocked" | "cut_blocked"
   | "contextmenu_blocked" | "drop_blocked" | "page_hidden" | "camera_no_face" | "camera_multiple_faces" | "camera_out_of_frame" | "camera_return";
 
 export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allowPaste, cameraRequired, title }: Props) {
@@ -44,7 +47,11 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [now, setNow] = useState(0);
-  const [away, setAway] = useState(false);
+  const [away, setAwayState] = useState<Away | null>(null);
+  const awayRef = useRef<Away | null>(null);
+  const violationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastShortcut = useRef(0);
+  const [tabWarning, setTabWarning] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [superseded, setSuperseded] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -52,7 +59,13 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
   const prefs = useResource<WorkspacePreferences>("/api/me/prefs");
   const remaining = attempt && now ? Math.max(0, Math.ceil((Date.parse(attempt.deadlineAt) - now) / 1_000)) : 0;
   const inProgress = attempt?.status === "in_progress" && !superseded;
-  const blocked = !inProgress || !remaining || Boolean(attempt?.reviewUntil) || away;
+  const blocked = !inProgress || !remaining || Boolean(attempt?.reviewUntil) || away !== null || Boolean(tabWarning);
+  const setAway = useCallback((value: Away | null) => { awayRef.current = value; setAwayState(value); }, []);
+  /** Server-synced "now" in ms (falls back to the device clock before the first server response). */
+  const currentTime = useCallback(() => clock.current.server ? clock.current.server + performance.now() - clock.current.local : Date.now(), []);
+  const fullscreenRequired = attempt?.integrityMode !== "standard";
+  const awayLeft = away && away.back === null ? Math.min(AWAY_GRACE_SECONDS, Math.max(0, AWAY_GRACE_SECONDS - Math.floor(((now || currentTime()) - away.since) / 1_000))) : 0;
+  const awayFor = away ? Math.max(1, Math.round(((away.back ?? (now || currentTime())) - away.since) / 1_000)) : 0;
   const seconds = String(remaining % 60).padStart(2, "0");
   const expired = Boolean(now) && remaining === 0;
   const liveAttemptId = attempt?.id;
@@ -194,19 +207,24 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
 
   useEffect(() => {
     if (!started || !inProgress) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const reportAway = (kind: "fullscreen_exit" | "visibility_hidden" | "window_blur") => {
       void signal(kind);
-      if (attempt?.integrityMode === "standard") return;
-      setAway(true);
-      timer ??= setTimeout(() => {
-        timer = undefined;
+      // One countdown per departure: a tab switch fires several of these events.
+      if (awayRef.current && awayRef.current.back === null) return;
+      setAway({ since: currentTime(), back: null });
+      if (!fullscreenRequired) return; // practice: noted only, no deadline
+      clearTimeout(violationTimer.current);
+      violationTimer.current = setTimeout(() => {
+        violationTimer.current = undefined;
         void request<AttemptState>(api + "/violation", "POST", { sessionId: token.current }).then(apply).catch(updateError);
-      }, 3_100);
+      }, AWAY_GRACE_SECONDS * 1_000 + 300);
     };
     const returnToExam = () => {
-      if (document.hidden || !document.fullscreenElement) return;
-      setAway(false);
+      const current = awayRef.current;
+      if (!current || current.back !== null || document.hidden || !document.hasFocus() || (fullscreenRequired && !document.fullscreenElement)) return;
+      clearTimeout(violationTimer.current);
+      violationTimer.current = undefined;
+      setAway({ ...current, back: currentTime() });
       void signal("return").then(() => heartbeat()).catch(updateError);
     };
     const fullscreen = () => document.fullscreenElement ? returnToExam() : reportAway("fullscreen_exit");
@@ -221,11 +239,58 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("blur", blur); window.addEventListener("focus", returnToExam); window.addEventListener("pagehide", hidden);
     return () => {
-      clearTimeout(timer);
       document.removeEventListener("fullscreenchange", fullscreen); document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("blur", blur); window.removeEventListener("focus", returnToExam); window.removeEventListener("pagehide", hidden);
     };
-  }, [api, apply, attempt?.integrityMode, heartbeat, inProgress, signal, started, updateError]);
+  }, [api, apply, currentTime, fullscreenRequired, heartbeat, inProgress, setAway, signal, started, updateError]);
+
+  useEffect(() => () => clearTimeout(violationTimer.current), []);
+
+  // While away, the tab title counts down, so the warning is visible from the other tab too.
+  const awaySince = away && away.back === null ? away.since : null;
+  useEffect(() => {
+    if (awaySince === null) return;
+    const original = document.title;
+    const tick = () => {
+      const left = Math.max(0, AWAY_GRACE_SECONDS - Math.floor((currentTime() - awaySince) / 1_000));
+      document.title = !fullscreenRequired ? "Your practice exam is waiting" : left > 0 ? `(${left}s) Return to your exam` : "Return to your exam now";
+    };
+    tick();
+    const timer = setInterval(tick, 1_000);
+    return () => { clearInterval(timer); document.title = original; };
+  }, [awaySince, currentTime, fullscreenRequired]);
+
+  // Tab shortcuts: in fullscreen, Chrome and Edge let the exam capture Ctrl+T / Ctrl+N / Ctrl+W / Ctrl+Tab (Keyboard Lock),
+  // so they are blocked with a warning instead of leaving. Closing or reloading the tab asks for confirmation.
+  useEffect(() => {
+    if (!started || !inProgress) return;
+    const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+    const lockKeys = () => { if (document.fullscreenElement) void keyboard?.lock?.().catch(() => {}); };
+    lockKeys();
+    const shortcut = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const mod = event.ctrlKey || event.metaKey;
+      const attempted = mod && (key === "t" || key === "n") ? "open a new tab or window"
+        : mod && key === "w" ? "close the exam tab"
+        : (mod && (key === "tab" || key === "pageup" || key === "pagedown" || /^[1-9]$/.test(key))) || (event.altKey && key === "tab") ? "switch to another tab or window"
+        : "";
+      if (!attempted) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setTabWarning(`You tried to ${attempted}.`);
+      if (Date.now() - lastShortcut.current > 2_000) { lastShortcut.current = Date.now(); void signal("tab_shortcut_blocked"); }
+    };
+    const leaving = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    document.addEventListener("fullscreenchange", lockKeys);
+    window.addEventListener("keydown", shortcut, true);
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      document.removeEventListener("fullscreenchange", lockKeys);
+      window.removeEventListener("keydown", shortcut, true);
+      window.removeEventListener("beforeunload", leaving);
+      keyboard?.unlock?.();
+    };
+  }, [inProgress, signal, started]);
 
   useEffect(() => {
     if (!started || !inProgress || !cameraRequired || !video.current) return;
@@ -361,8 +426,9 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
           <p>{plural(attempt.totalQuestions, "question")} · {Math.ceil(remaining / 60)} minutes on the server clock. You&apos;ve got this.</p></div></div>
       <ul className="rules">
         {attempt.integrityMode !== "standard" && <li className="tone-coral"><span className="rule-icon"><Maximize aria-hidden="true" size={18} /></span>
-          <span>The exam runs in fullscreen. Leaving it or switching tabs is recorded{attempt.integrityMode === "strict"
-          ? " and voids the attempt; an administrator decides on any re-attempt" : " and pauses you for a short explanation"}.</span></li>}
+          <span>The exam runs in fullscreen and new tabs are blocked. If you leave it or switch tabs, it&apos;s recorded and you have
+          {" "}{AWAY_GRACE_SECONDS} seconds to come back{attempt.integrityMode === "strict"
+          ? "; after that the attempt is voided and an administrator decides on any re-attempt" : "; after that the exam pauses for a short explanation"}.</span></li>}
         {attempt.integrityMode === "standard" && <li className="tone-mint"><span className="rule-icon"><Sparkles aria-hidden="true" size={18} /></span>
           <span>Practice mode: fullscreen is optional and activity is only logged. Relax and give it a go.</span></li>}
         <li className="tone-sky"><span className="rule-icon"><CloudCheck aria-hidden="true" size={18} /></span>
@@ -385,22 +451,51 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
         <div className="exam-progress"><div className="exam-progress-track" role="progressbar" aria-label="Questions answered" aria-valuemin={0}
           aria-valuemax={attempt.totalQuestions} aria-valuenow={answeredCount}><span style={{ width: `${attempt.totalQuestions ? (answeredCount / attempt.totalQuestions) * 100 : 0}%` }} /></div>
           <span className="exam-progress-label">{answeredCount} of {attempt.totalQuestions} answered</span></div></section>
-      {away && <section className="panel"><h2>Return to the exam</h2><p>Return to fullscreen within three seconds to avoid interrupting the attempt.</p>
-        <button onClick={() => void shell.current?.requestFullscreen().catch(updateError)}>Return to fullscreen</button></section>}
-      {attempt.reviewUntil && <section className="panel"><h2>Integrity review pause</h2>
-        <p>Describe what happened. You can continue after the pause.</p><form onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          void action(async () => {
-            await request(api + "/explanation", "POST", { sessionId: token.current, explanation: data.get("explanation") });
-            await heartbeat();
-            await loadQuestion(question?.position);
-            setAway(false);
-            void flush();
-          });
-        }}><label>Explanation<textarea name="explanation" required minLength={10} maxLength={2000} /></label>
-          <button disabled={busy || now < Date.parse(attempt.reviewUntil)}>Send explanation and continue{now < Date.parse(attempt.reviewUntil) ? ` in ${Math.ceil((Date.parse(attempt.reviewUntil) - now) / 1_000)}s` : ""}</button></form>
-      </section>}
+      {(attempt.reviewUntil || away || tabWarning) && <div className="exam-alert-backdrop">
+        {attempt.reviewUntil ? <section className="exam-alert tone-sun" role="alertdialog" aria-modal="true" aria-labelledby="exam-alert-title">
+          <HourglassSticker className="exam-alert-sticker" />
+          <p className="eyebrow">Integrity review pause</p><h2 id="exam-alert-title">You were away for more than {AWAY_GRACE_SECONDS} seconds</h2>
+          <p>Tell your examiner what happened. A person reads it; nothing is deducted automatically. You can continue after the pause.</p>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            void action(async () => {
+              if (attempt.integrityMode !== "standard" && !document.fullscreenElement) await shell.current?.requestFullscreen().catch(() => {});
+              await request(api + "/explanation", "POST", { sessionId: token.current, explanation: data.get("explanation") });
+              await heartbeat();
+              await loadQuestion(question?.position);
+              setAway(null);
+              void flush();
+            });
+          }}><label>What happened?<textarea name="explanation" required minLength={10} maxLength={2000} /></label>
+            <button className="primary" disabled={busy || now < Date.parse(attempt.reviewUntil)}>Send explanation and continue{now < Date.parse(attempt.reviewUntil) ? ` in ${Math.ceil((Date.parse(attempt.reviewUntil) - now) / 1_000)}s` : ""}</button></form>
+        </section>
+        : away ? <section className={`exam-alert ${away.back === null ? (fullscreenRequired ? "tone-coral" : "tone-sky") : "tone-mint"}`} role="alertdialog" aria-modal="true"
+          aria-labelledby="exam-alert-title" aria-describedby="exam-alert-body">
+          {away.back === null ? <>
+            {fullscreenRequired ? <p className="exam-alert-count" aria-hidden="true">{awayLeft}</p> : <HourglassSticker className="exam-alert-sticker" />}
+            <p className="eyebrow">You left the exam</p>
+            <h2 id="exam-alert-title">{!fullscreenRequired ? "Your practice exam is waiting" : awayLeft > 0 ? `Come back within ${plural(awayLeft, "second")}` : "Come back now"}</h2>
+            <p id="exam-alert-body" aria-live="polite">{!fullscreenRequired ? "You switched to another tab or window. In practice mode that is only noted."
+              : `You switched tabs, opened another window or left fullscreen. It's recorded for your examiner. After ${AWAY_GRACE_SECONDS} seconds ${attempt.integrityMode === "strict" ? "this attempt is voided and an administrator decides on a re-attempt" : "the exam pauses until you explain what happened"}.`}</p>
+            {fullscreenRequired ? <button className="primary" onClick={() => void shell.current?.requestFullscreen().catch(updateError)}><Maximize aria-hidden="true" size={16} />Return to fullscreen</button>
+              : <button className="primary" onClick={() => setAway(null)}>Back to my exam</button>}
+          </> : <>
+            <ShieldSticker className="exam-alert-sticker" />
+            <p className="eyebrow">Welcome back</p>
+            <h2 id="exam-alert-title">You were away for {plural(awayFor, "second")}</h2>
+            <p id="exam-alert-body">That&apos;s recorded for your examiner, who decides what it means. Stay on this screen until you submit.</p>
+            <button className="primary" autoFocus onClick={() => setAway(null)}>Continue my exam</button>
+          </>}
+        </section>
+        : <section className="exam-alert tone-coral" role="alertdialog" aria-modal="true" aria-labelledby="exam-alert-title" aria-describedby="exam-alert-body">
+          <span className="exam-alert-icon" aria-hidden="true"><AppWindow size={34} /></span>
+          <p className="eyebrow">Blocked during the exam</p>
+          <h2 id="exam-alert-title">{tabWarning}</h2>
+          <p id="exam-alert-body">Other tabs and windows are off-limits until you submit. This attempt is noted for your examiner.</p>
+          <button className="primary" autoFocus onClick={() => setTabWarning("")}>Back to my exam</button>
+        </section>}
+      </div>}
       {attempt.announcements?.some((item) => !item.read && !acknowledged.includes(item.id)) && <section className="panel announcement-strip" aria-live="polite">
         {attempt.announcements.filter((item) => !item.read && !acknowledged.includes(item.id)).slice(0, 3).map((item) => <div key={item.id} className="announcement">
           <div><strong>{item.private ? "Message from your examiner" : "Announcement"}</strong><p>{item.message}</p></div>

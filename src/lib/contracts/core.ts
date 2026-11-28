@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const id = z.string().uuid();
+/** Seconds a candidate has to come back after leaving the exam (fullscreen, tab or window) before the exam's rule applies. */
+export const AWAY_GRACE_SECONDS = 20;
 export const role = z.enum(["admin", "examiner", "candidate"]);
 export const idInput = z.object({ id });
 export const difficulty = z.union([z.literal(1), z.literal(2), z.literal(3)]);
