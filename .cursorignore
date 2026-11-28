@@ -1,0 +1,44 @@
+# Secrets — never expose to AI
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies & build output
+node_modules/
+.next/
+out/
+dist/
+build/
+.vercel/
+.turbo/
+coverage/
+playwright-report/
+test-results/
+
+# Lockfiles & generated
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+drizzle/meta/
+*.tsbuildinfo
+next-env.d.ts
+
+# Large / binary assets
+public/models/
+*.task
+*.tflite
+*.wasm
+*.pdf
+*.zip
+*.mp4
+*.webm
+*.png
+*.jpg
+*.jpeg
+
+# Logs & local data
+*.log
+.DS_Store
+db-backups/

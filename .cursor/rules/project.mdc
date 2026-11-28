@@ -1,0 +1,5 @@
+---
+description: SecureExam project rules — always apply
+alwaysApply: true
+---
+Read PRD.md before any task; it is the single source of truth. Follow CLAUDE.md hard rules, the code map in CLAUDE.md (backend: db/, src/server/, src/app/api/, src/lib/contracts/; signed-in app: src/app/(app)/, src/components/dashboard/, src/components/backend-preview/; public pages: src/app/page.tsx, src/app/(auth)/, src/components/landing/), and the working pattern (contract → server → route → UI → test). Enforce auth/role/ownership on the server, never send answer keys to candidates, no paid APIs, no numeric cheating scores, never commit .env files.

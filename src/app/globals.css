@@ -1,0 +1,334 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Fairmark tokens. See DESIGN.md. Emerald leads; a joyful secondary palette (sun, coral, sky, pink, lilac)
+ * gives broad colour fields, stickers and celebration moments. The light theme sits on warm paper, never
+ * plain white, with a dark ink anchor for outlines and hard shadows. AA contrast for all text.
+ */
+:root {
+  --radius: 0.5rem;
+
+  /* warm paper, not white: surfaces (cards) stay white so they lift off it */
+  --background: #f7f3ea;
+  --foreground: #14161a;
+  --band: #e4f4ea;
+  --surface: #ffffff;
+  --surface-2: #f2ede2;
+  --muted-foreground: #5a5f66;
+  --subtle-foreground: #6a6f76;
+  --border: #e7e0d2;
+  --border-strong: #d3cab8;
+  --input: #cfc6b4;
+  --ring: #047857;
+
+  /* lead colour: emerald. Links, focus, the main action, live states. */
+  --primary: #047857;
+  --primary-hover: #065f46;
+  --primary-foreground: #ffffff;
+  --primary-soft: #dcf5e8;
+  --brand: #047857;
+  --brand-hover: #065f46;
+  --brand-foreground: #ffffff;
+
+  --secondary: #f2ede2;
+  --secondary-foreground: #14161a;
+
+  --success: #15803d;
+  --success-soft: #e3f6e9;
+  --warning: #a35f00;
+  --warning-dot: #e59a06;
+  --warning-soft: #fff1d1;
+  --danger: #b42318;
+  --danger-soft: #fde7e3;
+  --flag: #1f6f78;
+  --flag-soft: #def3f4;
+  --info: #2a5db0;
+  --info-soft: #e5edfc;
+
+  /* joy palette: <name> is the bright fill, -soft a pastel field, -ink the readable text/icon colour on it */
+  --ink: #14161a;
+  --mint: #2fd39a;   --mint-soft: #d7f5e6;   --mint-ink: #04694c;
+  --sun: #ffc93c;    --sun-soft: #fff1c7;    --sun-ink: #7a5000;
+  --coral: #ff6b4f;  --coral-soft: #ffe2da;  --coral-ink: #ad321a;
+  --sky: #4a83ff;    --sky-soft: #dfe8ff;    --sky-ink: #1d4dc9;
+  --pink: #ff62a5;   --pink-soft: #ffe0ee;   --pink-ink: #a8175b;
+  --lilac: #9c80ff;  --lilac-soft: #ebe5ff;  --lilac-ink: #5434bd;
+  /* sticker look: ink outline and a hard offset shadow */
+  --sticker-line: #14161a;
+  --pop-shadow: 4px 4px 0 0 #14161a;
+  --pop-shadow-sm: 2px 2px 0 0 #14161a;
+  --hero-bg: #0d6b4c;
+  --hero-fg: #ffffff;
+
+  --q-size: 1.125rem;
+}
+
+.dark {
+  --background: #08090a;
+  --foreground: #f7f8f8;
+  --band: #0d1211;
+  --surface: #0f1011;
+  --surface-2: #16171a;
+  --muted-foreground: #8f949c;
+  --subtle-foreground: #80858e;
+  --border: #1f2023;
+  --border-strong: #2d2f33;
+  --input: #2d2f33;
+  --ring: #34d399;
+
+  --primary: #34d399;
+  --primary-hover: #6ee7b7;
+  --primary-foreground: #04130d;
+  --primary-soft: #0f2a21;
+  --brand: #34d399;
+  --brand-hover: #6ee7b7;
+  --brand-foreground: #04130d;
+
+  --secondary: #16171a;
+  --secondary-foreground: #f7f8f8;
+
+  --success: #4ade80;
+  --success-soft: #11251a;
+  --warning: #f0b44c;
+  --warning-dot: #f0b44c;
+  --warning-soft: #2d2412;
+  --danger: #ff8a80;
+  --danger-soft: #2f1716;
+  --flag: #62c6cf;
+  --flag-soft: #0f2729;
+  --info: #8fb4f0;
+  --info-soft: #17223a;
+
+  --ink: #050607;
+  --mint: #34d399;   --mint-soft: #0f2a21;   --mint-ink: #7ef0c2;
+  --sun: #ffd45e;    --sun-soft: #2b2310;    --sun-ink: #ffdc7f;
+  --coral: #ff8a70;  --coral-soft: #2f1914;  --coral-ink: #ffb19f;
+  --sky: #74a0ff;    --sky-soft: #141f38;    --sky-ink: #adc6ff;
+  --pink: #ff80b8;   --pink-soft: #2f1424;   --pink-ink: #ffb0d3;
+  --lilac: #b59fff;  --lilac-soft: #1e1935;  --lilac-ink: #d0c3ff;
+  --sticker-line: #050607;
+  --pop-shadow: 0 0 0 1px rgb(255 255 255 / 0.05), 0 14px 32px -14px rgb(0 0 0 / 0.8);
+  --pop-shadow-sm: 0 0 0 1px rgb(255 255 255 / 0.05), 0 6px 16px -8px rgb(0 0 0 / 0.7);
+  --hero-bg: #0e2a20;
+  --hero-fg: #f7f8f8;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-band: var(--band);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-dot: var(--warning-dot);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-flag: var(--flag);
+  --color-flag-soft: var(--flag-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-ink: var(--ink);
+  --color-mint: var(--mint);
+  --color-mint-soft: var(--mint-soft);
+  --color-mint-ink: var(--mint-ink);
+  --color-sun: var(--sun);
+  --color-sun-soft: var(--sun-soft);
+  --color-sun-ink: var(--sun-ink);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-coral-ink: var(--coral-ink);
+  --color-sky: var(--sky);
+  --color-sky-soft: var(--sky-soft);
+  --color-sky-ink: var(--sky-ink);
+  --color-pink: var(--pink);
+  --color-pink-soft: var(--pink-soft);
+  --color-pink-ink: var(--pink-ink);
+  --color-lilac: var(--lilac);
+  --color-lilac-soft: var(--lilac-soft);
+  --color-lilac-ink: var(--lilac-ink);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  --font-sans: var(--font-poppins);
+  --font-display: var(--font-poppins);
+  --font-serif: var(--font-source-serif);
+  --font-mono: var(--font-plex-mono);
+
+  /* no soft "card" shadows: depth comes from borders and tone; only overlays get a shadow */
+  --shadow-sm: 0 0 0 0 transparent;
+  --shadow-md: 0 0 0 0 transparent;
+  --shadow-lg: 0 18px 40px -16px rgb(0 0 0 / 0.35);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.5rem;
+    accent-color: var(--primary);
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-poppins), system-ui, sans-serif;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 24%, transparent);
+    color: inherit;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-poppins), system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* Reduced motion: keyframe animations and movement collapse; short colour/opacity feedback stays. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-property: color, background-color, border-color, opacity, box-shadow !important;
+      transition-duration: 120ms !important;
+    }
+  }
+  .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-property: color, background-color, border-color, opacity, box-shadow !important;
+    transition-duration: 120ms !important;
+  }
+}
+
+@layer components {
+  /* reading voice: questions, instructions, explanations */
+  .prose-read {
+    font-family: var(--font-serif), Georgia, serif;
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  .q-text {
+    font-family: var(--font-serif), Georgia, serif;
+    font-size: var(--q-size);
+    line-height: 1.6;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* tones: set --tone (bright fill), --tone-soft (pastel field) and --tone-ink (text/icon on the field) */
+  .tone-mint { --tone: var(--mint); --tone-soft: var(--mint-soft); --tone-ink: var(--mint-ink); }
+  .tone-sun { --tone: var(--sun); --tone-soft: var(--sun-soft); --tone-ink: var(--sun-ink); }
+  .tone-coral { --tone: var(--coral); --tone-soft: var(--coral-soft); --tone-ink: var(--coral-ink); }
+  .tone-sky { --tone: var(--sky); --tone-soft: var(--sky-soft); --tone-ink: var(--sky-ink); }
+  .tone-pink { --tone: var(--pink); --tone-soft: var(--pink-soft); --tone-ink: var(--pink-ink); }
+  .tone-lilac { --tone: var(--lilac); --tone-soft: var(--lilac-soft); --tone-ink: var(--lilac-ink); }
+
+  /* ---- homepage ---- */
+  .display {
+    font-family: var(--font-poppins), system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
+  }
+  .ink-strike {
+    text-decoration-line: line-through;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--danger);
+  }
+}
+
+/* theme switch: circular reveal from the toggle (View Transitions API); see theme-toggle.tsx */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* homepage entrance: CSS-only so server and client render the same; reduced motion collapses it via the base rule */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes rise-far {
+  from { opacity: 0; transform: translateY(40px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes draw-line {
+  from { stroke-dashoffset: var(--len, 200); }
+  to { stroke-dashoffset: 0; }
+}
+
+/* celebration burst (src/components/fun/confetti.tsx): only at reward moments; gone with reduced motion */
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti span {
+  position: absolute;
+  top: -24px;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.45, 1);
+  animation-fill-mode: forwards;
+  border: 1px solid rgb(0 0 0 / 0.15);
+}
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate3d(var(--drift, 0px), 110vh, 0) rotate(var(--spin, 540deg)); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+}
+.reduce-motion .confetti { display: none; }

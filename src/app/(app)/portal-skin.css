@@ -1,0 +1,443 @@
+/*
+ * Fairmark skin for the signed-in area (admin, examiner, candidate, exam).
+ * Direction: warm paper base, emerald lead plus a joyful palette (sun, coral, sky, pink, lilac) in broad colour
+ * fields; sticker accents (ink outline + hard offset shadow) in light, soft depth in dark; chunky rounded shapes;
+ * celebration only at reward moments. Tokens live in globals.css; .tone-* classes set --tone/--tone-soft/--tone-ink.
+ *
+ * Loaded after portal-base.css. Selectors mirror the specificity of the base rules they restyle (:where() adds none),
+ * so source order decides. Element rules only reach page content (.workspace), never the Tailwind app bar.
+ */
+@layer components {
+
+/* ---------- frame ---------- */
+.portal-root{
+  --ink:var(--foreground);--muted:var(--muted-foreground);--paper:var(--surface);--bg:var(--background);
+  --line:var(--border);--line-strong:var(--border-strong);--accent:var(--primary);--accent-dark:var(--primary);
+  --frame:var(--sticker-line);--radius-card:22px;
+  font-size:14px;line-height:1.55;font-family:var(--font-poppins),system-ui,sans-serif;color:var(--foreground);
+  background:
+    radial-gradient(38% 420px at 8% -60px,color-mix(in oklab,var(--mint) 22%,transparent),transparent 70%) no-repeat,
+    radial-gradient(30% 360px at 92% -40px,color-mix(in oklab,var(--sun) 24%,transparent),transparent 70%) no-repeat,
+    radial-gradient(26% 320px at 55% -120px,color-mix(in oklab,var(--sky) 16%,transparent),transparent 70%) no-repeat,
+    var(--background);
+  min-height:100dvh;
+}
+.dark .portal-root{--frame:rgb(255 255 255 / .08)}
+:where(.portal-root) .app-frame{display:grid;grid-template-columns:232px minmax(0,1fr);gap:36px;min-height:calc(100dvh - 65px);
+  transition:grid-template-columns .25s cubic-bezier(.3,.7,.2,1)}
+:where(.portal-root) .app-frame[data-nav=collapsed]{grid-template-columns:64px minmax(0,1fr)}
+:where(.portal-root) .app-frame .workspace{max-width:none;width:100%;margin:0;padding:28px 0 96px}
+:where(.portal-root) .workspace{padding:28px 0 96px}
+:where(.portal-root) .exam-focus{max-width:1360px;margin:0 auto;padding:16px 16px 96px}
+
+/* app bar bits */
+:where(.portal-root) .role-chip{align-items:center;padding:3px 11px;border-radius:999px;background:var(--tone-soft);color:var(--tone-ink);
+  border:1.5px solid color-mix(in oklab,var(--tone) 55%,transparent);font-size:12px;font-weight:600}
+:where(.portal-root) .avatar-chip{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--sun);color:#14161a;
+  font-size:12px;font-weight:700;border:2px solid var(--frame)}
+
+/* ---------- side rail: colour chips, collapsible ---------- */
+:where(.portal-root) .side-nav{position:sticky;top:65px;align-self:start;display:flex;flex-direction:column;justify-content:space-between;gap:16px;
+  min-height:calc(100dvh - 65px);padding:24px 0;border:0;background:transparent}
+:where(.portal-root) .side-nav-items{display:flex;flex-direction:column;gap:4px}
+:where(.portal-root) .side-nav a,:where(.portal-root) .side-nav-toggle{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 10px 6px 6px;
+  border-radius:14px;color:var(--muted-foreground);font-size:13.5px;font-weight:500;text-decoration:none;white-space:nowrap;overflow:hidden;
+  border:1.5px solid transparent;transition:background-color .15s ease-out,color .15s ease-out,border-color .15s ease-out,transform .15s ease-out}
+:where(.portal-root) .side-nav a:hover{background:var(--surface);color:var(--foreground);border-color:var(--border)}
+:where(.portal-root) .side-nav-chip{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--tone-soft);color:var(--tone-ink);
+  transition:background-color .15s ease-out,transform .2s cubic-bezier(.3,1.6,.5,1)}
+:where(.portal-root) .side-nav a:hover .side-nav-chip{transform:rotate(-6deg) scale(1.06)}
+:where(.portal-root) .side-nav a[aria-current=page]{background:var(--tone-soft);color:var(--foreground);font-weight:600;border-color:color-mix(in oklab,var(--tone) 45%,transparent)}
+:where(.portal-root) .side-nav a[aria-current=page] .side-nav-chip{background:var(--tone);color:#14161a;box-shadow:var(--pop-shadow-sm);border:1.5px solid var(--frame)}
+:where(.portal-root) .side-nav-toggle{width:100%;background:transparent;cursor:pointer;color:var(--muted-foreground);padding-left:12px}
+:where(.portal-root) .side-nav-toggle:hover{background:var(--surface);color:var(--foreground);border-color:var(--border)}
+:where(.portal-root) .side-nav[data-collapsed=true] .side-nav-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:where(.portal-root) .side-nav[data-collapsed=true] a{justify-content:center;padding:6px}
+:where(.portal-root) .side-nav[data-collapsed=true] .side-nav-toggle{justify-content:center;padding:6px}
+
+/* ---------- type ---------- */
+:where(.portal-root .workspace) h1,:where(.portal-root .workspace) h2,:where(.portal-root .workspace) h3{font-weight:650;letter-spacing:-.02em;line-height:1.2}
+:where(.portal-root .workspace) h1{font-size:clamp(1.7rem,3vw,2.3rem);font-weight:700;letter-spacing:-.03em}
+:where(.portal-root .workspace) h2{font-size:17px;letter-spacing:-.015em}
+:where(.portal-root .workspace) h3{font-size:14.5px}
+:where(.portal-root .workspace) p{margin:0 0 8px}
+:where(.portal-root .workspace) a{color:var(--primary);font-weight:500;text-decoration:none}
+:where(.portal-root .workspace) a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+:where(.portal-root .workspace) strong,:where(.portal-root .workspace) dd,:where(.portal-root .workspace) summary,:where(.portal-root .workspace) th{font-weight:600}
+:where(.portal-root .workspace) small,:where(.portal-root) .muted{color:var(--muted-foreground)}
+:where(.portal-root .workspace) code{font-family:var(--font-plex-mono),ui-monospace,monospace;font-size:.92em}
+:where(.portal-root) code.key{font-family:var(--font-plex-mono),ui-monospace,monospace;font-weight:500;letter-spacing:.06em;
+  padding:2px 8px;border-radius:8px;background:var(--sun-soft);color:var(--sun-ink);border:1.5px solid color-mix(in oklab,var(--sun) 60%,transparent)}
+:where(.portal-root) .eyebrow{margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--tone-ink,var(--primary))}
+
+/* ---------- role dashboard hero ---------- */
+:where(.portal-root) .dash-hero{position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:24px;
+  min-height:220px;margin:0 0 20px;padding:30px 36px;border-radius:28px;background:var(--hero-bg);color:var(--hero-fg);
+  border:2px solid var(--frame);box-shadow:var(--pop-shadow)}
+:where(.portal-root) .dash-hero-deco{position:absolute;right:0;top:0;height:100%;width:min(62%,520px);z-index:-1}
+:where(.portal-root) .dash-hero-copy{position:relative;max-width:620px}
+:where(.portal-root) .dash-hero-eyebrow{margin:0 0 4px;font-size:13px;font-weight:600;letter-spacing:.02em;color:color-mix(in oklab,var(--hero-fg) 78%,transparent)}
+:where(.portal-root) .dash-hero h1{margin:0;font-size:clamp(2.2rem,4.4vw,3.4rem);font-weight:700;letter-spacing:-.04em;line-height:1.02;color:var(--hero-fg)}
+:where(.portal-root) .dash-hero-squiggle{display:block;width:120px;height:18px;margin:8px 0 10px}
+:where(.portal-root) .dash-hero-line{margin:0;max-width:52ch;font-size:15.5px;color:color-mix(in oklab,var(--hero-fg) 88%,transparent)}
+:where(.portal-root) .dash-hero-line strong{color:var(--hero-fg);font-weight:700}
+:where(.portal-root) .dash-hero-action{margin-top:18px}
+:where(.portal-root) .dash-hero-sticker{position:relative;flex:none;width:clamp(120px,15vw,176px);height:auto;filter:drop-shadow(0 10px 18px rgb(0 0 0 / .25));
+  animation:sticker-bob 5s ease-in-out infinite}
+:where(.portal-root) .button.hero-cta{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:14px;background:var(--sun);color:#14161a;
+  font-weight:650;font-size:14.5px;text-decoration:none;border:2px solid #14161a;box-shadow:3px 3px 0 0 #14161a;transition:transform .12s ease-out,box-shadow .12s ease-out}
+:where(.portal-root) .button.hero-cta:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 0 #14161a;text-decoration:none;color:#14161a;background:var(--sun)}
+:where(.portal-root) .button.hero-cta:active{transform:translate(2px,2px);box-shadow:0 0 0 0 #14161a}
+
+/* ---------- inner page header: a pastel colour field ---------- */
+:where(.portal-root) .heading{position:relative;overflow:hidden;isolation:isolate;align-items:flex-end;flex-wrap:wrap;gap:16px;
+  margin:0 0 22px;padding:26px 30px;border-radius:24px;background:var(--tone-soft,var(--mint-soft));
+  border:1.5px solid color-mix(in oklab,var(--tone,var(--mint)) 45%,transparent)}
+:where(.portal-root) .heading::after{content:"";position:absolute;z-index:-1;right:-38px;top:-56px;width:180px;height:180px;border-radius:50%;
+  background:var(--tone,var(--mint));opacity:.85}
+:where(.portal-root) .heading::before{content:"";position:absolute;z-index:-1;right:120px;bottom:-34px;width:78px;height:78px;border-radius:50%;
+  border:12px solid color-mix(in oklab,var(--tone,var(--mint)) 55%,transparent)}
+:where(.portal-root) .heading h1{margin:0;color:var(--foreground)}
+:where(.portal-root) .heading p{margin:6px 0 0;max-width:62ch;font-size:15px;color:color-mix(in oklab,var(--foreground) 72%,var(--tone-ink,var(--primary)))}
+:where(.portal-root) .heading>.button,:where(.portal-root) .heading .actions{position:relative}
+:where(.portal-root) .exam-heading{align-items:flex-end}
+:where(.portal-root) .exam-heading h1{font-size:clamp(1.7rem,3vw,2.3rem);font-weight:700;margin:0}
+:where(.portal-root) .exam-crumbs{font-size:13px;color:var(--muted-foreground);margin:0 0 14px}
+:where(.portal-root) .exam-crumbs a{color:var(--muted-foreground)}
+:where(.portal-root) .exam-crumbs a:hover{color:var(--foreground)}
+:where(.portal-root) .exam-meta{font-size:13px;color:var(--muted-foreground);margin-top:8px}
+
+/* ---------- stat tiles: bento colour fields ---------- */
+:where(.portal-root) .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 22px}
+:where(.portal-root) .stat{position:relative;overflow:hidden;display:grid;align-content:start;gap:2px;min-height:128px;padding:18px 20px;
+  border-radius:var(--radius-card);background:var(--tone-soft,var(--surface));border:1.5px solid color-mix(in oklab,var(--tone,var(--border)) 50%,transparent);
+  transition:transform .15s ease-out,box-shadow .15s ease-out}
+:where(.portal-root) .stat:hover{transform:translateY(-3px);box-shadow:var(--pop-shadow)}
+:where(.portal-root) .stat dt{font-size:13px;font-weight:600;color:var(--tone-ink,var(--muted-foreground))}
+:where(.portal-root) .stat dd{margin:6px 0 0;font-size:40px;font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums;color:var(--foreground)}
+:where(.portal-root) .stat small{margin-top:4px;font-size:12px;color:color-mix(in oklab,var(--foreground) 65%,var(--tone-ink,var(--primary)))}
+:where(.portal-root) .stat-icon{position:absolute;right:16px;top:16px;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;
+  background:var(--tone);color:#14161a;border:1.5px solid var(--frame);box-shadow:var(--pop-shadow-sm);transform:rotate(6deg)}
+:where(.portal-root) .stat:hover .stat-icon{transform:rotate(-4deg) scale(1.05);transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+
+/* ---------- surfaces ---------- */
+:where(.portal-root) .panel{padding:22px 24px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius-card);box-shadow:none}
+:where(.portal-root) .panel>h2:first-child,:where(.portal-root) .panel>.section-row:first-child h2{margin-bottom:14px}
+:where(.portal-root) .panel .panel{background:var(--surface-2);border-radius:16px}
+:where(.portal-root) .layout{gap:18px}
+:where(.portal-root) .stack{gap:18px}
+:where(.portal-root) .section-row{align-items:center}
+:where(.portal-root) .facts>div{padding:10px 0;border-bottom:1.5px dashed var(--border)}
+:where(.portal-root) .facts>div:last-child{border-bottom:0}
+:where(.portal-root .workspace) dt{color:var(--muted-foreground);font-weight:400}
+
+/* shortcuts: colour cards */
+:where(.portal-root) .tools{display:grid;gap:10px}
+:where(.portal-root) .tools li{padding:0;border:0}
+:where(.portal-root) .tools a{position:relative;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--tone-soft);
+  border:1.5px solid color-mix(in oklab,var(--tone) 40%,transparent);color:var(--foreground);text-decoration:none;
+  transition:transform .15s ease-out,box-shadow .15s ease-out,border-color .15s ease-out}
+:where(.portal-root) .tools a:hover{transform:translate(-1px,-2px);box-shadow:var(--pop-shadow-sm);border-color:var(--frame);text-decoration:none}
+:where(.portal-root) .tool-icon{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tone);color:#14161a}
+:where(.portal-root) .tool-text{display:grid;gap:1px;min-width:0}
+:where(.portal-root) .tool-text>span{font-weight:600}
+:where(.portal-root) .tools small{font-size:12.5px;font-weight:400;color:color-mix(in oklab,var(--foreground) 65%,var(--tone-ink))}
+:where(.portal-root) .tool-arrow{margin-left:auto;flex:none;color:var(--tone-ink);transition:transform .15s ease-out}
+:where(.portal-root) .tools a:hover .tool-arrow{transform:translateX(3px)}
+
+/* exam cards (dashboards and directory) */
+:where(.portal-root) .exam-cards{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+:where(.portal-root) .exam-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:14px;padding:10px 12px 10px 10px;
+  border-radius:18px;background:var(--surface);border:1.5px solid var(--border);transition:border-color .15s ease-out,transform .15s ease-out,background-color .15s ease-out}
+:where(.portal-root) .exam-card:hover{border-color:color-mix(in oklab,var(--tone) 70%,transparent);background:color-mix(in oklab,var(--tone-soft) 45%,var(--surface));transform:translateX(2px)}
+:where(.portal-root) .exam-card-body{display:grid;gap:2px;min-width:0}
+:where(.portal-root) .exam-card-body>strong,:where(.portal-root) .exam-card-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--foreground)}
+:where(.portal-root) .exam-card-title:hover{color:var(--primary)}
+:where(.portal-root) .exam-card-body small{font-size:12.5px}
+:where(.portal-root) .exam-card-cta{gap:6px}
+:where(.portal-root) .date-chip{display:grid;grid-template-rows:auto 1fr;width:54px;overflow:hidden;border-radius:14px;text-align:center;background:var(--surface);
+  border:1.5px solid var(--frame);box-shadow:var(--pop-shadow-sm)}
+:where(.portal-root) .date-chip>span{padding:2px 0;background:var(--tone);color:#14161a;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+:where(.portal-root) .date-chip>strong{padding:2px 0 4px;font-size:20px;font-weight:700;line-height:1.2;color:var(--foreground)}
+:where(.portal-root) .duration-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--muted-foreground)}
+:where(.portal-root) .directory-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+:where(.portal-root) .filter-pills{display:flex;flex-wrap:wrap;gap:6px}
+:where(.portal-root) .filter-pills button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;
+  border:1.5px solid var(--border-strong);background:var(--surface);color:var(--foreground);cursor:pointer}
+:where(.portal-root) .filter-pills button:hover{border-color:var(--frame)}
+:where(.portal-root) .filter-pills button[aria-pressed=true]{background:var(--tone,var(--foreground));color:#14161a;border-color:var(--frame);box-shadow:var(--pop-shadow-sm)}
+:where(.portal-root) .filter-pills button:not([class*=tone-])[aria-pressed=true]{color:var(--background)}
+:where(.portal-root) .filter-pills .count{min-width:20px;padding:0 6px;border-radius:999px;background:color-mix(in oklab,var(--foreground) 10%,transparent);font-size:11.5px;text-align:center}
+:where(.portal-root) .directory-search{min-width:min(100%,260px)}
+:where(.portal-root) .latest-result-body{display:flex;align-items:center;gap:16px}
+:where(.portal-root) .latest-result-body p{margin:2px 0 6px;color:var(--tone-ink);font-weight:600}
+:where(.portal-root) .latest-result{background:linear-gradient(160deg,var(--tone-soft),var(--surface) 70%)}
+
+/* ---------- buttons: chunky, sticker-pressed primary ---------- */
+:where(.portal-root .workspace) button,:where(.portal-root .workspace) .button{min-height:40px;padding:0 16px;gap:6px;font-size:14px;font-weight:600;
+  border:1.5px solid var(--border-strong);border-radius:12px;background:var(--surface);color:var(--foreground);cursor:pointer;text-decoration:none;
+  transition:background-color .15s ease-out,border-color .15s ease-out,color .15s ease-out,transform .12s ease-out,box-shadow .12s ease-out}
+:where(.portal-root .workspace) button:hover,:where(.portal-root .workspace) .button:hover{background:var(--surface-2);border-color:var(--frame);color:var(--foreground);text-decoration:none}
+:where(.portal-root .workspace) button:disabled{opacity:.45;cursor:default}
+:where(.portal-root) .primary{background:var(--primary);border-color:var(--frame);color:var(--primary-foreground);box-shadow:var(--pop-shadow-sm)}
+:where(.portal-root) .primary:hover{background:var(--primary-hover);border-color:var(--frame);color:var(--primary-foreground);transform:translate(-1px,-1px);box-shadow:var(--pop-shadow)}
+:where(.portal-root) .primary:active{transform:translate(1px,1px);box-shadow:none}
+:where(.portal-root) .primary:disabled{transform:none;box-shadow:none}
+:where(.portal-root) .danger{color:var(--danger)}
+:where(.portal-root) .danger:hover{border-color:var(--danger);color:var(--danger);background:var(--coral-soft)}
+:where(.portal-root) .link{cursor:pointer}
+:where(.portal-root) .link:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- form controls ---------- */
+:where(.portal-root .workspace) label{gap:6px;font-size:13px;font-weight:600}
+:where(.portal-root .workspace) input:not([type=radio],[type=checkbox]),:where(.portal-root .workspace) select,:where(.portal-root .workspace) textarea{
+  min-height:42px;padding:8px 13px;font-size:14px;border:1.5px solid var(--input);border-radius:12px;background:var(--surface);color:var(--foreground);
+  transition:border-color .15s ease-out,box-shadow .15s ease-out}
+:where(.portal-root .workspace) input:not([type=radio],[type=checkbox]):hover,:where(.portal-root .workspace) select:hover,:where(.portal-root .workspace) textarea:hover{border-color:var(--frame)}
+:where(.portal-root .workspace) input:not([type=radio],[type=checkbox]):focus-visible,:where(.portal-root .workspace) select:focus-visible,:where(.portal-root .workspace) textarea:focus-visible{
+  border-color:var(--primary);outline:none;box-shadow:0 0 0 4px color-mix(in oklab,var(--mint) 35%,transparent)}
+:where(.portal-root .workspace) input::placeholder,:where(.portal-root .workspace) textarea::placeholder{color:var(--subtle-foreground)}
+:where(.portal-root) .check{font-weight:500;font-size:14px}
+:where(.portal-root) .check input{accent-color:var(--primary)}
+:where(.portal-root) .form-block{border-bottom:1.5px dashed var(--border)}
+:where(.portal-root) .form-block h2{font-size:16px}
+
+/* ---------- tabs: chunky pills ---------- */
+:where(.portal-root) .tabs,:where(.portal-root) .exam-tabs{display:flex;gap:6px;padding:5px;margin:0 0 22px;border:1.5px solid var(--border);border-radius:16px;
+  background:var(--surface);box-shadow:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;width:fit-content;max-width:100%}
+:where(.portal-root) .tabs a,:where(.portal-root) .tabs button,:where(.portal-root) .exam-tabs a{min-height:0;margin:0;padding:8px 14px;border:0;border-radius:11px;
+  background:transparent;color:var(--muted-foreground);font-weight:600;font-size:13.5px;white-space:nowrap;text-decoration:none}
+:where(.portal-root) .tabs a:hover,:where(.portal-root) .tabs button:hover,:where(.portal-root) .exam-tabs a:hover{background:var(--surface-2);color:var(--foreground);text-decoration:none}
+:where(.portal-root) .tabs [aria-current=page],:where(.portal-root) .tabs [aria-selected=true],:where(.portal-root) .exam-tabs a[aria-current=page]{
+  background:var(--foreground);color:var(--background)}
+:where(.portal-root) .monitor-filters{gap:6px;padding:0;border-bottom:0}
+:where(.portal-root) .monitor-filters button{min-height:32px;margin:0;padding:0 12px;border:1.5px solid var(--border-strong);border-radius:999px;background:var(--surface);color:var(--foreground);font-size:13px}
+:where(.portal-root) .monitor-filters button:hover{border-color:var(--frame);background:var(--surface)}
+:where(.portal-root) .monitor-filters button[aria-selected=true]{background:var(--sun);color:#14161a;border-color:var(--frame);box-shadow:var(--pop-shadow-sm)}
+
+/* ---------- tables ---------- */
+:where(.portal-root) .table-scroll{border:1.5px solid var(--border);border-radius:16px}
+:where(.portal-root .workspace) table{font-size:13.5px}
+:where(.portal-root .workspace) th{padding:11px 14px;background:var(--surface-2);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted-foreground);border-bottom:1.5px solid var(--border)}
+:where(.portal-root .workspace) td{padding:12px 14px;vertical-align:middle;border-bottom:1px solid var(--border)}
+:where(.portal-root .workspace) tbody tr{transition:background-color .15s ease-out}
+:where(.portal-root .workspace) tbody tr:hover{background:color-mix(in oklab,var(--mint-soft) 55%,transparent)}
+:where(.portal-root .workspace) td small{color:var(--muted-foreground);font-size:12px}
+
+/* ---------- status pills: colour + dot + word ---------- */
+:where(.portal-root) .pill{--tone:var(--border-strong);--tone-soft:var(--surface-2);--tone-ink:var(--foreground);
+  display:inline-flex;align-items:center;gap:6px;margin-left:0;padding:3px 10px 3px 8px;border-radius:999px;background:var(--tone-soft);color:var(--tone-ink);
+  font-size:12.5px;font-weight:600;text-transform:none;white-space:nowrap}
+:where(.portal-root) .pill::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--tone)}
+:where(.portal-root) .pill[data-status]{background:var(--tone-soft);color:var(--tone-ink)}
+:where(.portal-root) .pill[data-status=published],:where(.portal-root) .pill[data-status=active],:where(.portal-root) .pill[data-status=open],
+:where(.portal-root) .pill[data-status=in_progress],:where(.portal-root) .pill[data-status=available],:where(.portal-root) .pill[data-status=approved]{
+  --tone:var(--mint);--tone-soft:var(--mint-soft);--tone-ink:var(--mint-ink)}
+:where(.portal-root) .pill[data-status=used],:where(.portal-root) .pill[data-status=graded],:where(.portal-root) .pill[data-status=submitted],
+:where(.portal-root) .pill[data-status=scheduled],:where(.portal-root) .pill[data-status=upcoming]{--tone:var(--sky);--tone-soft:var(--sky-soft);--tone-ink:var(--sky-ink)}
+:where(.portal-root) .pill[data-status=results_published],:where(.portal-root) .pill[data-status=resolved]{--tone:var(--pink);--tone-soft:var(--pink-soft);--tone-ink:var(--pink-ink)}
+:where(.portal-root) .pill[data-status=draft],:where(.portal-root) .pill[data-status=pending],:where(.portal-root) .pill[data-status=pending_examiner],
+:where(.portal-root) .pill[data-status=pending_admin],:where(.portal-root) .pill[data-status=cooldown],:where(.portal-root) .pill[data-status=offline],
+:where(.portal-root) .pill[data-status=open_dispute]{--tone:var(--sun);--tone-soft:var(--sun-soft);--tone-ink:var(--sun-ink)}
+:where(.portal-root) .pill[data-status=closed],:where(.portal-root) .pill[data-status=not_attempted]{--tone:var(--lilac);--tone-soft:var(--lilac-soft);--tone-ink:var(--lilac-ink)}
+:where(.portal-root) .pill[data-status=voided],:where(.portal-root) .pill[data-status=blocked],:where(.portal-root) .pill[data-status=locked],
+:where(.portal-root) .pill[data-status=revoked],:where(.portal-root) .pill[data-status=rejected],:where(.portal-root) .pill[data-status=unreviewed]{
+  --tone:var(--coral);--tone-soft:var(--coral-soft);--tone-ink:var(--coral-ink)}
+:where(.portal-root) .pill.external{margin-left:8px;padding:1px 8px;border:1.5px solid var(--border-strong);background:transparent;color:var(--muted-foreground);font-size:11.5px}
+:where(.portal-root) .pill.external::before{display:none}
+:where(.portal-root) .badge{padding:2px 9px;border:1.5px solid var(--border);border-radius:999px;background:var(--surface-2);color:var(--muted-foreground);font-size:11.5px;font-weight:600}
+:where(.portal-root) .badge.warn,:where(.portal-root) .badge[data-priority=review]{border-color:color-mix(in oklab,var(--sun) 70%,transparent);background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .badge.bad,:where(.portal-root) .badge[data-priority=priority]{border-color:color-mix(in oklab,var(--coral) 60%,transparent);background:var(--coral-soft);color:var(--coral-ink)}
+:where(.portal-root) .badge.hand{border:0;background:transparent;padding:0}
+
+/* ---------- notices ---------- */
+:where(.portal-root) .notice{padding:11px 15px;border:1.5px solid color-mix(in oklab,var(--mint) 55%,transparent);border-radius:14px;background:var(--mint-soft);color:var(--foreground)}
+:where(.portal-root) .error{padding:11px 15px;border:1.5px solid color-mix(in oklab,var(--coral) 55%,transparent);border-radius:14px;background:var(--coral-soft);color:var(--coral-ink)}
+:where(.portal-root) .empty{padding:20px 0;color:var(--muted-foreground)}
+:where(.portal-root) .announcement-strip{border-color:color-mix(in oklab,var(--sun) 60%,transparent);background:var(--sun-soft)}
+
+/* ---------- examiner: authoring ---------- */
+:where(.portal-root) .exam-directory .panel{padding:20px 24px}
+:where(.portal-root) .exam-requests-link{margin:0;font-weight:600;font-size:13.5px}
+:where(.portal-root) .section-list button{border-color:transparent;border-radius:12px;background:transparent}
+:where(.portal-root) .section-list button:hover{background:var(--surface-2)}
+:where(.portal-root) .section-list button[aria-pressed=true],:where(.portal-root) .question-methods button[aria-pressed=true]{
+  background:var(--mint-soft);border-color:var(--frame);color:var(--foreground);box-shadow:var(--pop-shadow-sm)}
+:where(.portal-root) .question-methods button{border-radius:16px}
+:where(.portal-root) .question-methods button:nth-child(4n+1){background:var(--sky-soft)}
+:where(.portal-root) .question-methods button:nth-child(4n+2){background:var(--sun-soft)}
+:where(.portal-root) .question-methods button:nth-child(4n+3){background:var(--pink-soft)}
+:where(.portal-root) .question-methods button:nth-child(4n+4){background:var(--lilac-soft)}
+:where(.portal-root) .question-editor,:where(.portal-root) .questions-empty,:where(.portal-root) .import-preview{background:var(--surface-2);border-color:var(--border);border-radius:16px}
+:where(.portal-root) .choice-editor{border-color:var(--border);border-radius:14px}
+:where(.portal-root) .question-list>li{border-bottom:1.5px dashed var(--border)}
+:where(.portal-root) .remove-row{border-radius:14px}
+
+/* ---------- live monitor ---------- */
+:where(.portal-root) .monitor-counts>div{padding:10px 16px;border:1.5px solid var(--border);border-radius:14px;background:var(--surface)}
+:where(.portal-root) .monitor-counts>div:nth-child(6n+1){background:var(--sky-soft)}
+:where(.portal-root) .monitor-counts>div:nth-child(6n+2){background:var(--lilac-soft)}
+:where(.portal-root) .monitor-counts>div:nth-child(6n+3){background:var(--mint-soft)}
+:where(.portal-root) .monitor-counts>div:nth-child(6n+4){background:var(--pink-soft)}
+:where(.portal-root) .monitor-counts>div:nth-child(6n+5){background:var(--coral-soft)}
+:where(.portal-root) .monitor-counts>div:nth-child(6n+6){background:var(--sun-soft)}
+:where(.portal-root) .monitor-counts dt{font-size:11.5px;font-weight:600;color:var(--muted-foreground)}
+:where(.portal-root) .monitor-counts dd{font-size:24px;font-weight:700;letter-spacing:-.03em}
+:where(.portal-root) .monitor-counts [data-tone=live] dd{color:var(--mint-ink)}
+:where(.portal-root) .monitor-counts [data-tone=warn]{border-color:var(--sun);background:var(--sun-soft)}
+:where(.portal-root) .monitor-counts [data-tone=bad]{border-color:var(--coral);background:var(--coral-soft)}
+:where(.portal-root) .live-dot::before{background:var(--mint);box-shadow:0 0 0 4px color-mix(in oklab,var(--mint) 30%,transparent);animation:live-pulse 1.8s ease-out infinite}
+:where(.portal-root) .tile{gap:8px;padding:12px 14px;border:1.5px solid var(--border);border-radius:16px;background:var(--surface);font-weight:400}
+:where(.portal-root) .tile:hover{border-color:var(--frame);background:var(--surface);transform:translateY(-2px)}
+:where(.portal-root) .tile[aria-pressed=true]{outline:3px solid var(--mint);outline-offset:1px}
+:where(.portal-root) .tile[data-attention=true]{border-left:4px solid var(--sun);background:linear-gradient(90deg,var(--sun-soft),var(--surface) 60%)}
+:where(.portal-root) .progress{height:6px;border-radius:999px;background:var(--surface-2)}
+:where(.portal-root) .progress span{border-radius:999px;background:linear-gradient(90deg,var(--mint),var(--sky))}
+:where(.portal-root) .menu{background:var(--surface);border:1.5px solid var(--frame);border-radius:16px;box-shadow:var(--pop-shadow)}
+:where(.portal-root) .inbox li{border-radius:12px;background:var(--surface-2)}
+:where(.portal-root) .incident{border:1.5px solid var(--border);border-radius:14px}
+:where(.portal-root) .incident[data-priority=priority]{border-color:var(--coral);background:var(--coral-soft)}
+:where(.portal-root) .timeline{border-left:2px dashed var(--border-strong)}
+:where(.portal-root) .dispute-list>li{border:1.5px solid var(--border);border-radius:16px;background:var(--surface)}
+
+/* ---------- candidate exam workspace ---------- */
+:where(.portal-root) .exam-shell[data-theme=dark]{--ink:var(--foreground);--muted:var(--muted-foreground);--paper:var(--surface);--bg:var(--background);--line:var(--border);--accent-dark:var(--primary)}
+:where(.portal-root) .start-screen{padding:28px}
+:where(.portal-root) .start-hero{display:flex;align-items:center;gap:22px;margin:0 0 22px;padding:22px 24px;border-radius:22px;background:var(--sky-soft);
+  border:1.5px solid color-mix(in oklab,var(--sky) 45%,transparent)}
+:where(.portal-root) .start-hero h1{margin:0 0 4px}
+:where(.portal-root) .start-hero p:last-child{margin:0;color:color-mix(in oklab,var(--foreground) 75%,var(--sky-ink))}
+:where(.portal-root) .start-hero .eyebrow{color:var(--sky-ink)}
+:where(.portal-root) .start-sticker{flex:none;width:108px;height:108px;animation:sticker-bob 4s ease-in-out infinite}
+:where(.portal-root) .start-screen .rules{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:0 0 24px;padding:0}
+:where(.portal-root) .rules li{display:flex;align-items:flex-start;gap:12px;padding:14px;border-radius:16px;background:var(--tone-soft);
+  border:1.5px solid color-mix(in oklab,var(--tone) 40%,transparent);font-size:14px}
+:where(.portal-root) .rule-icon{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tone);color:#14161a;border:1.5px solid var(--frame)}
+:where(.portal-root) .countdown{display:grid;place-items:center;width:140px;height:140px;margin:8px auto;border-radius:50%;background:var(--coral);
+  border:3px solid var(--frame);box-shadow:var(--pop-shadow)}
+:where(.portal-root) .countdown[data-n="2"]{background:var(--sun)}
+:where(.portal-root) .countdown[data-n="1"]{background:var(--mint)}
+:where(.portal-root) .countdown span{font-size:72px;font-weight:700;line-height:1;color:#14161a;animation:count-pop .9s cubic-bezier(.3,1.6,.5,1)}
+:where(.portal-root) .exam-toolbar{top:8px;flex-wrap:wrap;row-gap:10px;padding:12px 18px;border:1.5px solid var(--border);border-radius:20px;
+  background:color-mix(in oklab,var(--surface) 82%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5)}
+:where(.portal-root) .exam-progress{flex-basis:100%;display:flex;align-items:center;gap:12px}
+:where(.portal-root) .exam-progress-track{flex:1;height:10px;border-radius:999px;background:var(--surface-2);overflow:hidden;border:1px solid var(--border)}
+:where(.portal-root) .exam-progress-track span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--mint),var(--sky),var(--lilac));
+  transition:width .5s cubic-bezier(.3,.7,.2,1)}
+:where(.portal-root) .exam-progress-label{flex:none;font-size:12.5px;font-weight:600;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+:where(.portal-root) .timer{font-size:2rem;font-weight:700;letter-spacing:-.03em;padding:0 12px;border-radius:12px;background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .timer[data-urgency=warning]{color:var(--sun-ink);background:var(--sun-soft)}
+:where(.portal-root) .timer[data-urgency=critical]{color:var(--coral-ink);background:var(--coral-soft);animation:live-pulse 1.4s ease-out infinite}
+:where(.portal-root) .save-chip{border:1.5px solid color-mix(in oklab,var(--mint) 60%,transparent);background:var(--mint-soft);color:var(--mint-ink);font-weight:600}
+:where(.portal-root) .save-chip[data-state=saving]{border-color:var(--border);background:var(--surface-2);color:var(--muted-foreground)}
+:where(.portal-root) .save-chip[data-state=offline]{border-color:var(--coral);background:var(--coral-soft);color:var(--coral-ink)}
+:where(.portal-root) .stem{font-family:var(--font-source-serif),Georgia,serif;font-size:var(--q-size,1.125rem);line-height:1.6}
+:where(.portal-root) .answer{padding:12px 14px;border:1.5px solid var(--border-strong);border-radius:14px;background:var(--surface);
+  transition:border-color .15s ease-out,background-color .15s ease-out,transform .12s ease-out}
+:where(.portal-root) .answer:hover{border-color:var(--frame);transform:translateX(2px)}
+:where(.portal-root) .answer:has(input:checked){border-color:var(--mint-ink);background:var(--mint-soft);box-shadow:var(--pop-shadow-sm)}
+:where(.portal-root) .navigator h2{margin-bottom:6px}
+:where(.portal-root) .nav-cheer{margin:8px 0 12px;padding:8px 12px;border-radius:12px;background:var(--tone-soft);color:var(--tone-ink);font-size:13px;font-weight:600}
+:where(.portal-root) .palette button{min-width:40px;min-height:40px;padding:0;border-radius:12px;font-variant-numeric:tabular-nums;font-weight:700}
+:where(.portal-root) .palette button[aria-current=true]{border:2.5px solid var(--foreground)}
+:where(.portal-root) .palette button[data-answered=true]{background:var(--mint-soft);border-color:var(--mint-ink);color:var(--mint-ink)}
+:where(.portal-root) .palette button[data-locked=true]{background:var(--mint);border-color:var(--frame);color:#14161a}
+:where(.portal-root) .palette button[data-flagged=true]{box-shadow:inset 0 -4px 0 var(--sun)}
+:where(.portal-root) .palette button[data-seen=false]{background:var(--surface-2);color:var(--subtle-foreground);border-style:dashed}
+:where(.portal-root) .palette-legend [data-k=answered]::before{background:var(--mint-soft);border-color:var(--mint-ink)}
+:where(.portal-root) .palette-legend [data-k=locked]::before{background:var(--mint);border-color:var(--frame)}
+:where(.portal-root) .palette-legend [data-k=flagged]::before{box-shadow:inset 0 -3px 0 var(--sun)}
+:where(.portal-root) .exam-status>*{border-radius:14px;box-shadow:var(--pop-shadow)}
+:where(.portal-root) .scratchpad{border-radius:14px}
+
+/* submit and result moments */
+:where(.portal-root) .submit-hero{display:flex;align-items:center;gap:24px;margin:0 0 18px;padding:24px 28px;border-radius:24px;background:var(--tone-soft);
+  border:2px solid var(--frame);box-shadow:var(--pop-shadow)}
+:where(.portal-root) .submit-hero h1{margin:0 0 6px}
+:where(.portal-root) .submit-hero p:last-child{margin:0;max-width:60ch}
+:where(.portal-root) .submit-sticker{flex:none;width:140px;height:140px;animation:sticker-in .7s cubic-bezier(.3,1.6,.5,1) both}
+:where(.portal-root) .result-card{padding:16px}
+:where(.portal-root) .result-details{margin:18px 8px 14px}
+:where(.portal-root) .result-mood{position:relative;display:grid;grid-template-columns:150px minmax(0,1fr) auto;align-items:center;gap:24px;
+  padding:22px 26px;border-radius:22px;background:var(--tone-soft);border:2px solid var(--frame);box-shadow:var(--pop-shadow)}
+:where(.portal-root) .result-mood-sticker{width:150px;height:150px;animation:sticker-in .7s cubic-bezier(.3,1.6,.5,1) both}
+:where(.portal-root) .result-mood-eyebrow{margin:0 0 4px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tone-ink)}
+:where(.portal-root) .result-mood h2{margin:0 0 8px;font-size:clamp(1.4rem,2.4vw,1.9rem);font-weight:700;letter-spacing:-.03em}
+:where(.portal-root) .result-mood p{margin:0;max-width:60ch;font-size:15px;color:color-mix(in oklab,var(--foreground) 80%,var(--tone-ink))}
+:where(.portal-root) .result-mood-tips{list-style:none;display:grid;gap:6px;margin:12px 0 0;padding:0}
+:where(.portal-root) .result-mood-tips li{position:relative;padding-left:26px;font-size:14px;font-weight:500}
+:where(.portal-root) .result-mood-tips li::before{content:"";position:absolute;left:0;top:3px;width:16px;height:16px;border-radius:6px;background:var(--tone);
+  border:1.5px solid var(--frame)}
+:where(.portal-root) .result-mood-score{display:grid;justify-items:center;gap:10px}
+:where(.portal-root) .result-mood-badge{padding:4px 12px;border-radius:999px;background:var(--tone);color:#14161a;font-size:12.5px;font-weight:700;border:1.5px solid var(--frame)}
+:where(.portal-root) .score-ring{position:relative;flex:none}
+:where(.portal-root) .score-ring svg{width:100%;height:100%;display:block}
+:where(.portal-root) .score-ring-arc{animation:ring-in 1.1s cubic-bezier(.3,.7,.2,1) both}
+:where(.portal-root) .score-ring-label{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.1}
+:where(.portal-root) .score-ring-label strong{font-size:26px;font-weight:700;letter-spacing:-.03em}
+:where(.portal-root) .score-ring-label small{font-size:11px;color:var(--muted-foreground)}
+:where(.portal-root) .verify-box{display:grid;justify-items:center;gap:6px;text-align:center}
+:where(.portal-root) .verify-box img{border-radius:14px;border:1.5px solid var(--border);background:#fff;padding:4px}
+:where(.portal-root) .verify-box code{padding:2px 8px;border-radius:8px;background:var(--surface-2)}
+
+/* ---------- notification bell (in the app bar) ---------- */
+:where(.portal-root) .bell-button{display:inline-grid;place-items:center;width:36px;min-height:36px;height:36px;padding:0;border:1.5px solid var(--border-strong);border-radius:10px;
+  background:var(--surface);color:var(--foreground);cursor:pointer;transition:background-color .15s ease-out,transform .2s cubic-bezier(.3,1.6,.5,1)}
+:where(.portal-root) .bell-button:hover{background:var(--sun-soft);transform:rotate(-10deg)}
+:where(.portal-root) .bell-count{top:-6px;right:-6px;background:var(--coral);color:#14161a;font-weight:700;border:1.5px solid var(--frame)}
+:where(.portal-root) .bell-panel{padding:14px 16px;border:1.5px solid var(--frame);border-radius:18px;background:var(--surface);box-shadow:var(--pop-shadow);font-size:13.5px}
+:where(.portal-root) .bell-panel .section-row{display:flex;justify-content:space-between;align-items:center}
+:where(.portal-root) .bell-panel li{border-top:1px solid var(--border)}
+:where(.portal-root) .bell-panel li[data-unread=true]{box-shadow:inset 3px 0 0 var(--coral)}
+:where(.portal-root) .bell-panel strong{font-weight:600}
+:where(.portal-root) .bell-panel small{color:var(--muted-foreground)}
+:where(.portal-root) .bell-panel .link{border:0;background:none;padding:0;color:var(--primary);font-size:12.5px;cursor:pointer}
+
+/* ---------- motion ---------- */
+@keyframes sticker-bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-2deg)}}
+@keyframes sticker-in{from{transform:scale(.4) rotate(-14deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes count-pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes ring-in{from{stroke-dasharray:0 400}}
+@keyframes live-pulse{0%{box-shadow:0 0 0 0 color-mix(in oklab,var(--mint) 45%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+
+/* ---------- responsive (re-stated because the rules above override the base breakpoints) ---------- */
+@media (max-width:1100px){
+  :where(.portal-root) .app-frame{gap:24px}
+  :where(.portal-root) .exam-card{grid-template-columns:auto minmax(0,1fr) auto}
+  :where(.portal-root) .exam-card .duration-chip,:where(.portal-root) .exam-card .pill{display:none}
+}
+@media (max-width:900px){
+  :where(.portal-root) .app-frame,:where(.portal-root) .app-frame[data-nav=collapsed]{grid-template-columns:minmax(0,1fr);gap:0}
+  :where(.portal-root) .side-nav{position:static;min-height:0;flex-direction:row;padding:10px 0;border-bottom:1.5px solid var(--border)}
+  :where(.portal-root) .side-nav-items{flex-direction:row;overflow-x:auto;scrollbar-width:none}
+  :where(.portal-root) .side-nav-toggle{display:none}
+  :where(.portal-root) .side-nav[data-collapsed=true] .side-nav-label{position:static;width:auto;height:auto;clip:auto}
+  :where(.portal-root) .side-nav a,:where(.portal-root) .side-nav[data-collapsed=true] a{flex:none;padding:6px 12px 6px 6px}
+  :where(.portal-root) .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  :where(.portal-root) .app-frame .workspace{padding-top:20px}
+  :where(.portal-root) .dash-hero-sticker{width:110px}
+}
+@media (max-width:760px){
+  :where(.portal-root) .dash-hero{flex-direction:column-reverse;align-items:flex-start;padding:24px 22px;min-height:0}
+  :where(.portal-root) .dash-hero-sticker{width:92px}
+  :where(.portal-root) .dash-hero-deco{width:62%;height:150px}
+  :where(.portal-root) .heading{padding:22px 20px}
+  :where(.portal-root) .panel{padding:16px}
+  :where(.portal-root) .exam-focus{padding:8px 12px 80px}
+  :where(.portal-root) .result-mood{grid-template-columns:1fr;justify-items:start;padding:20px}
+  :where(.portal-root) .result-mood-sticker{width:110px;height:110px}
+  :where(.portal-root) .submit-hero,:where(.portal-root) .start-hero{flex-direction:column;align-items:flex-start}
+  :where(.portal-root) .stat dd{font-size:32px}
+  :where(.portal-root) .exam-card{grid-template-columns:auto minmax(0,1fr);row-gap:8px}
+  :where(.portal-root) .exam-card-cta{grid-column:2;justify-self:start}
+  :where(.portal-root) .exam-card-body>strong,:where(.portal-root) .exam-card-title{white-space:normal}
+}
+@media print{
+  :where(.portal-root) .side-nav,.portal-root .app-bar{display:none!important}
+  :where(.portal-root) .app-frame{display:block}
+  .portal-root{background:var(--surface)}
+}
+@media (prefers-reduced-motion:reduce){
+  :where(.portal-root) *{transition:none!important;animation:none!important}
+}
+}

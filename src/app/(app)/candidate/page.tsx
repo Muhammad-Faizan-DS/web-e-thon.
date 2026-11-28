@@ -1,0 +1,86 @@
+import Link from "next/link";
+import { ArrowRight, Award, CalendarClock, CircleCheckBig, PlayCircle, Settings } from "lucide-react";
+import { inOrder } from "@/server/database";
+import { Status } from "@/components/backend-preview/common";
+import { requireUser } from "@/components/dashboard/guard";
+import { DashboardHero, DashboardShell, StatGrid, ToolLinks } from "@/components/dashboard/shell";
+import { DateChip, LocalTime } from "@/components/fun/local-time";
+import { moodFor, ScoreRing } from "@/components/fun/result-mood";
+import { candidateResults } from "@/server/grading";
+import { candidateExams } from "@/server/start";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Candidate" };
+
+type ExamRow = { id: string; title: string; startsAt: Date; endsAt: Date; accessStatus: string; attemptStatus: string | null };
+
+function ExamCard({ exam, tone, when, href, cta }: { exam: ExamRow; tone: string; when: string; href: string; cta: string }) {
+  return <li className={`exam-card tone-${tone}`}>
+    <DateChip value={exam.startsAt.toISOString()} />
+    <div className="exam-card-body">
+      <strong>{exam.title}</strong>
+      <small>{when} · <LocalTime value={exam.startsAt.toISOString()} options={{ timeStyle: "short" }} /> – <LocalTime value={exam.endsAt.toISOString()} options={{ dateStyle: "medium", timeStyle: "short" }} /></small>
+    </div>
+    <Status value={exam.attemptStatus === "in_progress" ? "in_progress" : exam.attemptStatus ?? exam.accessStatus} />
+    <Link className="button exam-card-cta" href={href}>{cta}<ArrowRight aria-hidden="true" size={15} /></Link>
+  </li>;
+}
+
+export default async function CandidateDashboard() {
+  const user = await requireUser("candidate");
+  const [buckets, results] = await inOrder([candidateExams(user.id), candidateResults(user.id)]);
+  const available = buckets.available as ExamRow[];
+  const upcoming = buckets.upcoming as ExamRow[];
+  const completed = buckets.completed as ExamRow[];
+  const next = available.find((exam) => exam.attemptStatus === "in_progress") ?? available[0];
+  const latest = results[0];
+  const scored = results.filter((result) => result.percentage !== null);
+  const average = scored.length ? Math.round(scored.reduce((sum, result) => sum + (result.percentage ?? 0), 0) / scored.length) : null;
+  const mood = latest ? moodFor(latest.percentage) : null;
+
+  const line = available.length
+    ? <>You have <strong>{available.length} exam{available.length === 1 ? "" : "s"}</strong> open right now. Deep breath — you&apos;ve prepared for this.</>
+    : upcoming.length ? <>Nothing open right now. Next up: <strong>{upcoming[0].title}</strong>.</>
+      : <>You&apos;re all caught up. Enjoy the calm!</>;
+
+  return <DashboardShell user={user}>
+    <DashboardHero name={user.name} sticker="backpack" line={line}
+      action={next && <Link className="button hero-cta" href={`/candidate/exams/${next.id}`}>
+        {next.attemptStatus === "in_progress" ? "Resume" : "Open"} {next.title}<ArrowRight aria-hidden="true" size={16} /></Link>} />
+    <StatGrid items={[
+      { label: "Open now", value: available.length, icon: PlayCircle, tone: "mint", hint: available.length ? "Ready when you are" : "Nothing open" },
+      { label: "Upcoming", value: upcoming.length, icon: CalendarClock, tone: "sky" },
+      { label: "Completed", value: completed.length, icon: CircleCheckBig, tone: "lilac" },
+      { label: "Results", value: results.length, icon: Award, tone: "sun", hint: average === null ? undefined : `Average ${average}%` },
+    ]} />
+    <div className="layout"><div className="stack">
+      <section className="panel"><h2>My exams</h2>
+        {available.length + upcoming.length === 0 ? <p className="empty">No open or upcoming exams. New ones appear here as soon as you are enrolled.</p>
+          : <ul className="exam-cards">
+            {available.map((exam) => <ExamCard key={exam.id} exam={exam} tone="mint" when="Open now" href={`/candidate/exams/${exam.id}`}
+              cta={exam.attemptStatus === "in_progress" ? "Resume" : "Open"} />)}
+            {upcoming.map((exam) => <ExamCard key={exam.id} exam={exam} tone="sky" when="Upcoming" href={`/candidate/exams/${exam.id}`} cta="Details" />)}
+          </ul>}
+      </section>
+      <section className="panel"><h2>Completed</h2>
+        {completed.length === 0 ? <p className="empty">Finished exams will collect here.</p>
+          : <ul className="exam-cards">{completed.map((exam) => <ExamCard key={exam.id} exam={exam} tone="lilac" when="Closed"
+            href={exam.attemptStatus === "graded" ? "/candidate/results" : `/candidate/exams/${exam.id}`} cta={exam.attemptStatus === "graded" ? "Result" : "Details"} />)}</ul>}
+      </section>
+    </div>
+    <div className="stack">
+      {latest && mood && <section className={`panel latest-result tone-${mood.tone}`}>
+        <h2>Latest result</h2>
+        <div className="latest-result-body">
+          <ScoreRing percentage={latest.percentage} tone={mood.tone} size={108} />
+          <div><strong>{latest.title}</strong><p>{mood.headlines[0]}</p>
+            <Link href="/candidate/results">See the breakdown <ArrowRight aria-hidden="true" size={14} /></Link></div>
+        </div>
+      </section>}
+      <ToolLinks links={[
+        { href: "/candidate/results", label: "Results", note: "Scores, feedback, PDF and QR check", icon: Award, tone: "sun" },
+        { href: "/candidate/settings", label: "Workspace settings", note: "Text size, theme and layout", icon: Settings, tone: "lilac" },
+      ]} />
+    </div></div>
+  </DashboardShell>;
+}
