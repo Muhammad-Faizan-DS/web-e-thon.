@@ -1,5 +1,5 @@
 import { hash } from "bcryptjs";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { activationKeys, attempts, enrollments, examQuestions, examSections, exams, questions, users } from "../../db/schema";
 import { type ExamInput, type enrollmentInput } from "@/lib/contracts/core";
 import { type z } from "zod";
@@ -183,11 +183,41 @@ export function publishExam(examinerId: string, examId: string, publish: boolean
   });
 }
 
+/** Most candidates one invite can add (a few whole sections). */
+export const INVITE_LIMIT = 500;
+
 /**
- * Enrols candidates by id or by email (PRD §24.2). An unknown email creates a candidate account (external only when
- * explicitly invited) and returns its one-time temporary password in the response; nothing is emailed.
+ * Pre-registered candidates an examiner can invite to their exam: every active candidate account with its class
+ * section and whether it is already invited, plus a per-section count for "invite the whole section".
  */
-export async function enrollCandidates(examinerId: string, examId: string, picks: z.infer<typeof enrollmentInput>["candidates"], actorId = examinerId) {
+export function listRoster(examinerId: string, examId: string) {
+  return database().transaction(async (tx) => {
+    await ownedExam(tx, examinerId, examId);
+    const rows = await tx.select({ id: users.id, name: users.name, email: users.email, section: users.classSection,
+      isExternal: users.isExternal, enrollmentStatus: enrollments.status }).from(users)
+      .leftJoin(enrollments, and(eq(enrollments.candidateId, users.id), eq(enrollments.examId, examId)))
+      .where(and(eq(users.role, "candidate"), eq(users.active, true)))
+      .orderBy(sql`${users.classSection} asc nulls last`, asc(users.name)).limit(2_000);
+    const sections = new Map<string, { name: string; total: number; invited: number }>();
+    for (const row of rows) {
+      if (!row.section) continue;
+      const entry = sections.get(row.section) ?? { name: row.section, total: 0, invited: 0 };
+      entry.total += 1;
+      if (row.enrollmentStatus) entry.invited += 1;
+      sections.set(row.section, entry);
+    }
+    return { sections: [...sections.values()], people: rows.map((row) => ({ ...row, invited: row.enrollmentStatus !== null })) };
+  });
+}
+
+/**
+ * Invites (enrols) candidates by id, by email (PRD §24.2) or by whole class section. An unknown email creates a candidate
+ * account (external only when explicitly invited) and returns its one-time temporary password; nothing is emailed.
+ * A section adds every active candidate in it who is not invited yet, so re-inviting a section only adds newcomers
+ * and never resets anyone's accommodations. Invited candidates get an in-app notification and a personal key.
+ */
+export async function enrollCandidates(examinerId: string, examId: string, { candidates: picks, sections }: z.infer<typeof enrollmentInput>,
+  actorId = examinerId) {
   const settings = await readOrgSettings();
   const emails = picks.flatMap((pick) => "email" in pick ? [pick.email] : []);
   const known = await knownEmails(emails);
@@ -217,6 +247,24 @@ export async function enrollCandidates(examinerId: string, examId: string, picks
       resolved.push({ candidateId: user.id, ...rest });
     }
     if (new Set(resolved.map(({ candidateId }) => candidateId)).size !== resolved.length) fail(400, "DUPLICATE_CANDIDATE", "Use each candidate once.");
+    if (sections.length) {
+      const names = sections.map(({ section }) => section);
+      const inSection = and(inArray(users.classSection, names), eq(users.role, "candidate"), eq(users.active, true));
+      const sizes = await tx.select({ section: users.classSection, total: sql<number>`count(*)::int` }).from(users).where(inSection).groupBy(users.classSection);
+      const missing = names.find((name) => !sizes.some((size) => size.section === name));
+      if (missing) fail(400, "UNKNOWN_SECTION", `No active candidates are in section ${missing}.`);
+      const members = await tx.select({ id: users.id, section: users.classSection }).from(users).where(and(inSection,
+        notExists(tx.select({ id: enrollments.id }).from(enrollments).where(and(eq(enrollments.examId, examId), eq(enrollments.candidateId, users.id))))));
+      const picked = new Set(resolved.map(({ candidateId }) => candidateId));
+      for (const member of members) {
+        if (picked.has(member.id)) continue;
+        const { timeMultiplier, allowPaste } = sections.find(({ section }) => section === member.section)!;
+        resolved.push({ candidateId: member.id, timeMultiplier, allowPaste });
+        picked.add(member.id);
+      }
+      if (!resolved.length) fail(409, "ALREADY_INVITED", "Everyone in the selected sections is already invited.");
+    }
+    if (resolved.length > INVITE_LIMIT) fail(400, "INVITE_LIMIT", `Invite up to ${INVITE_LIMIT} candidates at a time.`);
     const candidates = await tx.select({ id: users.id, email: users.email, isExternal: users.isExternal }).from(users)
       .where(and(inArray(users.id, resolved.map((pick) => pick.candidateId)), eq(users.role, "candidate"), eq(users.active, true)));
     if (candidates.length !== resolved.length) fail(400, "INVALID_CANDIDATE", "Select active candidate accounts.");
@@ -234,9 +282,12 @@ export async function enrollCandidates(examinerId: string, examId: string, picks
     const needKey = rows.filter((row) => row.status === "active" && !row.cooldownUntil && !keyed.some((item) => item.enrollmentId === row.id))
       .map(({ id }) => id);
     const issued = new Map((await createKeys(tx, needKey)).map(({ enrollmentId, key }) => [enrollmentId, key]));
-    await audit(tx, actorId, "candidates_enrolled", "exam", examId, { after: { enrollments: rows.length, keysIssued: issued.size } });
-    await notify(tx, rows.map(({ candidateId }) => candidateId), { kind: "enrolment", title: `You are enrolled in ${exam.title}`,
-      body: `Opens ${exam.startsAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`, link: "/candidate" });
+    await audit(tx, actorId, "candidates_enrolled", "exam", examId, { after: { enrollments: rows.length, keysIssued: issued.size,
+      ...(sections.length ? { sections: sections.map(({ section }) => section) } : {}) } });
+    const opens = `Opens ${exam.startsAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`;
+    await notify(tx, rows.map(({ candidateId }) => candidateId), { kind: "enrolment", title: `You're invited to ${exam.title}`,
+      body: exam.examType === "practice" ? `${opens} It's a practice exam, so no key is needed.` : `${opens} Your examiner will give you your personal activation key.`,
+      link: "/candidate" });
     return rows.map((row) => {
       const person = candidates.find(({ id }) => id === row.candidateId)!;
       return { ...row, email: person.email, isExternal: person.isExternal, temporaryPassword: created.get(row.candidateId) ?? null,
@@ -264,7 +315,7 @@ export function listKeys(examinerId: string, examId: string) {
     await ownedExam(tx, examinerId, examId);
     const rows = await tx.select({
       enrollmentId: enrollments.id, candidateId: users.id, name: users.name, email: users.email, isExternal: users.isExternal,
-      enrollmentStatus: enrollments.status, keyId: activationKeys.id, keyHash: activationKeys.keyHash, status: activationKeys.status,
+      section: users.classSection, enrollmentStatus: enrollments.status, keyId: activationKeys.id, keyHash: activationKeys.keyHash, status: activationKeys.status,
       hint: activationKeys.hint, failedTries: activationKeys.failedTries, issuedAt: activationKeys.issuedAt, usedAt: activationKeys.usedAt,
     }).from(enrollments).innerJoin(users, eq(users.id, enrollments.candidateId))
       .leftJoin(activationKeys, eq(activationKeys.enrollmentId, enrollments.id))

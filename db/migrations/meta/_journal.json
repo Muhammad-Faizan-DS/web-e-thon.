@@ -43,6 +43,13 @@
       "when": 1795783709821,
       "tag": "0005_camera_absence",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795869430887,
+      "tag": "0006_class_sections",
+      "breakpoints": true
     }
   ]
 }

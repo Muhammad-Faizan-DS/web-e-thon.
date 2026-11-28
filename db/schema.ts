@@ -20,8 +20,10 @@ export const users = pgTable("users", {
   role: userRole("role").notNull(),
   active: boolean("active").notNull().default(true),
   isExternal: boolean("is_external").notNull().default(false),
+  /** Class section a candidate belongs to (e.g. "BSCS-5A"), stored upper-case; examiners can invite a whole section at once. */
+  classSection: text("class_section"),
   createdAt: time("created_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("users_email_lower_idx").on(sql`lower(${t.email})`)]);
+}, (t) => [uniqueIndex("users_email_lower_idx").on(sql`lower(${t.email})`), index("users_class_section_idx").on(t.classSection)]);
 
 export const questions = pgTable("questions", {
   id: uuid("id").primaryKey().defaultRandom(),

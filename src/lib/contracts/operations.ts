@@ -1,10 +1,13 @@
 import { z } from "zod";
-import { id, mutateAttempt, role } from "./core";
+import { classSection, id, mutateAttempt, role } from "./core";
 
 const reason = z.string().trim().min(3).max(2_000);
 const password = z.string().min(12).refine((value) => new TextEncoder().encode(value).length <= 72, "Use at most 72 UTF-8 bytes.");
 const flag = z.preprocess((value) => typeof value === "string" ? ["true", "yes", "1"].includes(value.trim().toLowerCase()) : value, z.boolean());
 export const email = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
+const blank = (value: unknown) => typeof value === "string" && value.trim() === "";
+/** Optional class section on create and CSV import; a blank cell means none. */
+const optionalSection = z.preprocess((value) => blank(value) || value === null ? undefined : value, classSection.optional());
 export const account = z.object({
   name: z.string().trim().min(1).max(150),
   email,
@@ -12,10 +15,15 @@ export const account = z.object({
   role,
   /** Explicit invite for an address outside the institution's allowed domains (PRD §24.2). CSV accepts true/yes/1. */
   external: flag.default(false),
+  /** Class section, e.g. BSCS-5A (candidates). Examiners can invite a whole section to an exam. */
+  section: optionalSection,
 }).strict();
 export const accountPatch = z.object({ id, active: z.boolean().optional(), role: role.optional(), name: account.shape.name.optional(),
+  /** A section name, or null / blank to clear it. */
+  section: z.preprocess((value) => blank(value) ? null : value, classSection.nullable().optional()),
   reason: z.string().trim().max(2_000).optional() })
-  .strict().refine(({ active, role, name }) => active !== undefined || role !== undefined || name !== undefined, "Choose a change.");
+  .strict().refine(({ active, role, name, section }) => active !== undefined || role !== undefined || name !== undefined || section !== undefined,
+    "Choose a change.");
 const domain = z.string().trim().toLowerCase().min(3).max(253).regex(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Use a domain such as umt.edu.pk.");
 export const orgSettingsInput = z.object({
   name: z.string().trim().min(1).max(150),

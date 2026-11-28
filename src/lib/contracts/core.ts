@@ -61,6 +61,9 @@ export const examInput = z.object({
 export const examPatch = examInput.partial().extend({ id }).strict();
 
 const accommodations = { timeMultiplier: z.number().min(1).max(2).default(1), allowPaste: z.boolean().default(false) };
+/** A class section such as "BSCS-5A": trimmed, single-spaced and upper-case, so "bscs-5a" and "BSCS-5A" are one section. */
+export const classSection = z.string().trim().min(1, "Enter a section name.").max(40)
+  .transform((value) => value.replace(/\s+/g, " ").toUpperCase());
 /**
  * Enrol by account id, or by email (PRD §24.2): an unknown email creates a candidate account and returns a one-time
  * temporary password. Addresses outside the allowed domains need `external: true` (an explicit invite).
@@ -70,9 +73,12 @@ export const enrollmentInput = z.object({
     z.object({ candidateId: id, ...accommodations }).strict(),
     z.object({ email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
       name: z.string().trim().min(1).max(150).optional(), external: z.boolean().default(false), ...accommodations }).strict(),
-  ])).min(1).max(100).refine((items) => new Set(items.map((item) => "email" in item ? item.email : item.candidateId)).size === items.length,
-    "Use each candidate once."),
-}).strict();
+  ])).max(100).refine((items) => new Set(items.map((item) => "email" in item ? item.email : item.candidateId)).size === items.length,
+    "Use each candidate once.").default([]),
+  /** Whole class sections: the server invites every active candidate in them who is not invited to this exam yet. */
+  sections: z.array(z.object({ section: classSection, ...accommodations }).strict()).max(20)
+    .refine((items) => new Set(items.map(({ section }) => section)).size === items.length, "Use each section once.").default([]),
+}).strict().refine(({ candidates, sections }) => candidates.length + sections.length > 0, "Choose who to invite.");
 export const keysInput = z.object({
   enrollmentIds: z.array(id).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "Use each enrollment once."),
 }).strict();

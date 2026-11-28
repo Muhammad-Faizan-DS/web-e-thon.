@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { hash } from "bcryptjs";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { activationKeys, answers, attempts, attemptQuestions, enrollments, examQuestions, examSections, exams, incidents, orgSettings, questions, reattemptRequests, users } from "../db/schema";
 import { settings, type AnswerResponse, type BlueprintCell, type ExamSettings, type ExamType, type QuestionInput } from "../src/lib/contracts/core";
 import { database, type Tx } from "../src/server/database";
@@ -10,6 +10,8 @@ import { objectiveMarksCents } from "../src/server/grading";
 const topics = ["Arithmetic", "Algebra", "Data literacy", "Logic"];
 const difficulties = [1, 2, 3] as const;
 const candidateEmails = Array.from({ length: 40 }, (_, i) => i === 0 ? "candidate@example.test" : `candidate${i + 1}@example.test`);
+/** Demo class sections, so examiners can invite a whole section or pick a few people. */
+const sectionFor = (index: number) => index < 14 ? "BSCS-5A" : index < 27 ? "BSCS-5B" : "BSSE-3A";
 const liveTitle = "SecureExam Live Exam";
 const course = "MATH-101";
 /** Invited from outside the institution's domain (PRD §24.2); the .example TLD is reserved, so nothing real is addressed. */
@@ -143,13 +145,19 @@ async function seed() {
       { email: "admin@example.test", name: "Demo Admin", role: "admin", isExternal: false },
       { email: "examiner@example.test", name: "Demo Examiner", role: "examiner", isExternal: false },
       { email: "examiner2@example.test", name: "Demo Examiner Two", role: "examiner", isExternal: false },
-      ...candidateEmails.map((email, index) => ({ email, name: `Candidate ${String(index + 1).padStart(2, "0")}`, role: "candidate" as const, isExternal: false })),
+      ...candidateEmails.map((email, index) => ({ email, name: `Candidate ${String(index + 1).padStart(2, "0")}`, role: "candidate" as const,
+        isExternal: false, classSection: sectionFor(index) })),
       { email: externalEmail, name: "External Visitor", role: "candidate", isExternal: true },
     ] as const;
     const demoKey = await db.transaction(async (tx) => {
       await tx.insert(orgSettings).values({ id: true, name: "SecureExam Demo Institute", allowedDomains: ["example.test"], allowExternalInvites: true })
         .onConflictDoUpdate({ target: orgSettings.id, set: { name: "SecureExam Demo Institute", allowedDomains: ["example.test"], updatedAt: new Date() } });
       await tx.insert(users).values(accounts.map((account) => ({ ...account, passwordHash }))).onConflictDoNothing();
+      // Demo accounts created before class sections existed get theirs now (never overwrites a section an admin set).
+      for (const name of new Set(candidateEmails.map((_, index) => sectionFor(index)))) {
+        await tx.update(users).set({ classSection: name })
+          .where(and(inArray(users.email, candidateEmails.filter((_, index) => sectionFor(index) === name)), isNull(users.classSection)));
+      }
       const rows = await tx.select({ id: users.id, email: users.email, role: users.role }).from(users)
         .where(inArray(users.email, accounts.map(({ email }) => email)));
       const byEmail = new Map(rows.map((row) => [row.email, row]));

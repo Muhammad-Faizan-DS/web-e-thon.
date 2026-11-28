@@ -8,7 +8,7 @@ import { database, type Tx } from "./database";
 import { fail } from "./errors";
 
 const profile = { id: users.id, name: users.name, email: users.email, role: users.role, active: users.active,
-  isExternal: users.isExternal, createdAt: users.createdAt };
+  isExternal: users.isExternal, section: users.classSection, createdAt: users.createdAt };
 
 export function audit(tx: Tx, actorId: string, action: string, entity: string, entityId: string, details: {
   reason?: string; before?: unknown; after?: unknown;
@@ -21,11 +21,12 @@ export function listAccounts() {
 }
 
 /** Admin-created accounts. Addresses outside the allowed domains are accepted only as explicit external invites (PRD §24.2). */
-export async function createAccount(actorId: string, { password, external, ...details }: z.infer<typeof account>) {
+export async function createAccount(actorId: string, { password, external, section, ...details }: z.infer<typeof account>) {
   const { isExternal } = accountOrigin(details.email, external, await readOrgSettings());
   const passwordHash = await hash(password, 12);
   return database().transaction(async (tx) => {
-    const [row] = await tx.insert(users).values({ ...details, isExternal, passwordHash }).onConflictDoNothing().returning(profile);
+    const [row] = await tx.insert(users).values({ ...details, classSection: section ?? null, isExternal, passwordHash })
+      .onConflictDoNothing().returning(profile);
     if (!row) fail(409, "EMAIL_EXISTS", "An account already uses this email.");
     await audit(tx, actorId, isExternal ? "external_user_invited" : "user_created", "user", row.id, { after: { role: row.role, isExternal } });
     return row;
@@ -33,7 +34,7 @@ export async function createAccount(actorId: string, { password, external, ...de
 }
 
 /** Admin only (route guard). Role changes, e.g. candidate → examiner, are audit-logged as `role_changed` with the reason. */
-export function editAccount(actorId: string, { id, reason, ...patch }: z.infer<typeof accountPatch>) {
+export function editAccount(actorId: string, { id, reason, section, ...patch }: z.infer<typeof accountPatch>) {
   if (id === actorId && (patch.active === false || (patch.role && patch.role !== "admin"))) {
     fail(403, "SELF_ACTION_FORBIDDEN", "You cannot change your own role or deactivate yourself. Ask another administrator.");
   }
@@ -46,7 +47,8 @@ export function editAccount(actorId: string, { id, reason, ...patch }: z.infer<t
       const admins = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, "admin"), eq(users.active, true))).for("update");
       if (admins.length <= 1) fail(409, "LAST_ADMIN", "This is the last active administrator. Promote another administrator first.");
     }
-    const [after] = await tx.update(users).set(patch).where(eq(users.id, id)).returning(profile);
+    const [after] = await tx.update(users).set({ ...patch, ...(section === undefined ? {} : { classSection: section }) })
+      .where(eq(users.id, id)).returning(profile);
     const roleChanged = patch.role !== undefined && patch.role !== before.role;
     await audit(tx, actorId, roleChanged ? "role_changed" : "user_updated", "user", id, { before, after, reason });
     return after;
@@ -94,7 +96,8 @@ const pageSize = 20;
 export async function searchAccounts({ role, q, page }: z.infer<typeof userQuery>) {
   const term = q ? `%${q.toLowerCase().replace(/[%_\\]/g, "\\$&")}%` : undefined;
   const where = and(role ? eq(users.role, role) : undefined,
-    term ? or(sql`lower(${users.name}) like ${term}`, sql`lower(${users.email}) like ${term}`) : undefined);
+    term ? or(sql`lower(${users.name}) like ${term}`, sql`lower(${users.email}) like ${term}`,
+      sql`lower(coalesce(${users.classSection}, '')) like ${term}`) : undefined);
   const db = database();
   const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(users).where(where);
   const items = await db.select(profile).from(users).where(where).orderBy(desc(users.createdAt), desc(users.id)).limit(pageSize).offset((page - 1) * pageSize);

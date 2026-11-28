@@ -8,7 +8,7 @@ import { request, useAction, useResource } from "./client";
 import { MonitorPanel } from "./exam-operations";
 import { DisputesPanel } from "./disputes";
 
-type Account = { id: string; name: string; email: string; role: Role; active: boolean; isExternal: boolean; createdAt: string };
+type Account = { id: string; name: string; email: string; role: Role; active: boolean; isExternal: boolean; section: string | null; createdAt: string };
 type Page = { items: Account[]; total: number; page: number; pageSize: number; pages: number };
 type Audit = { id: string; actor: string; action: string; entity: string; entityId: string; reason?: string | null; at: string;
   before?: Record<string, unknown> | null; after?: Record<string, unknown> | null };
@@ -30,11 +30,13 @@ function Oversight({ examId }: { examId?: string }) {
       ])} /></section>}</>;
 }
 
-function RowMenu({ item, self, busy, onAction }: { item: Account; self: boolean; busy: boolean; onAction: (kind: "reset" | "toggle") => void }) {
+function RowMenu({ item, self, busy, onAction }: { item: Account; self: boolean; busy: boolean; onAction: (kind: "reset" | "toggle" | "section") => void }) {
   const [open, setOpen] = useState(false);
   return <div className="menu-wrap"><button aria-label={"Actions for " + item.name} aria-expanded={open} disabled={busy} onClick={() => setOpen((value) => !value)}>…</button>
     {open && <div className="menu row-menu" role="menu">
       <button role="menuitem" onClick={() => { setOpen(false); onAction("reset"); }}>Reset password</button>
+      {item.role === "candidate" && <button role="menuitem" onClick={() => { setOpen(false); onAction("section"); }}>
+        {item.section ? "Change class section" : "Set class section"}</button>}
       <button role="menuitem" className={item.active ? "danger" : ""} disabled={self} title={self ? "You cannot deactivate your own account" : undefined}
         onClick={() => { setOpen(false); onAction("toggle"); }}>{item.active ? "Deactivate" : "Reactivate"}</button>
     </div>}</div>;
@@ -48,12 +50,14 @@ function UsersPanel({ self }: { self: string }) {
   const [preview, setPreview] = useState<{ valid: Array<{ email: string }>; errors: Array<{ row: number; message: string }>; imported: number }>();
   const [issued, setIssued] = useState<{ email: string; temporaryPassword: string } | null>(null);
   const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const data = accounts.data;
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const input = { name: fields.get("name"), email: fields.get("email"), password: fields.get("password"), role: fields.get("role"), external: fields.has("external") };
+    const input = { name: fields.get("name"), email: fields.get("email"), password: fields.get("password"), role: fields.get("role"), external: fields.has("external"),
+      section: fields.get("section") };
     void job.run(async () => { await request("/api/admin/users", "POST", input); form.reset(); }, input.external ? "External user invited." : "Account created.");
   }
   function bulk(event: FormEvent<HTMLFormElement>) {
@@ -67,12 +71,19 @@ function UsersPanel({ self }: { self: string }) {
       setPreview(result.data);
     }, commit ? "Valid accounts imported." : "Account import preview ready.");
   }
-  function act(item: Account, kind: "reset" | "toggle") {
-    if (kind === "reset") void job.run(async () => {
+  function act(item: Account, kind: "reset" | "toggle" | "section") {
+    if (kind === "section") setEditing(item.id);
+    else if (kind === "reset") void job.run(async () => {
       const result = await request<{ email: string; temporaryPassword: string }>("/api/admin/users/" + item.id + "/reset-password", "POST");
       setIssued(result.data);
     }, "Temporary password issued.");
     else void job.run(() => request("/api/admin/users", "PATCH", { id: item.id, active: !item.active }), item.active ? "Account deactivated." : "Account reactivated.");
+  }
+  function saveSection(event: FormEvent<HTMLFormElement>, item: Account) {
+    event.preventDefault();
+    const section = String(new FormData(event.currentTarget).get("section") ?? "");
+    void job.run(async () => { await request("/api/admin/users", "PATCH", { id: item.id, section }); setEditing(null); },
+      section.trim() ? "Class section saved." : "Class section cleared.");
   }
   return <><Heading title="Users" note="Accounts come only from administrators, CSV import or examiner enrolment. There is no public sign-up." />
     <div className="exam-status"><Feedback error={accounts.error || job.error} note={job.note} /></div>
@@ -88,7 +99,12 @@ function UsersPanel({ self }: { self: string }) {
       <DataTable headers={["User", "Role", "Access", ""]} rows={(data?.items ?? []).map((item) => {
         const mine = item.id === self;
         return [
-          <div key="user"><strong>{item.name}</strong>{mine && <span className="pill">You</span>}{item.isExternal && <span className="pill external">External</span>}<small>{item.email}</small></div>,
+          <div key="user"><strong>{item.name}</strong>{mine && <span className="pill">You</span>}{item.isExternal && <span className="pill external">External</span>}
+            {item.section && <span className="invite-chip tone-sky user-section">{item.section}</span>}<small>{item.email}</small>
+            {editing === item.id && <form className="compact section-edit" onSubmit={(event) => saveSection(event, item)}>
+              <label><span className="sr-only">Class section for {item.name}</span>
+                <input name="section" defaultValue={item.section ?? ""} placeholder="e.g. BSCS-5A" maxLength={40} autoFocus /></label>
+              <button disabled={job.busy}>Save</button><button type="button" className="link small" onClick={() => setEditing(null)}>Cancel</button></form>}</div>,
           <select key="role" aria-label={"Role for " + item.name} value={item.role} disabled={job.busy || mine} title={mine ? "You cannot change your own role" : undefined}
             onChange={(event) => {
               const role = event.target.value;
@@ -106,9 +122,11 @@ function UsersPanel({ self }: { self: string }) {
       <label>Full name<input name="name" required /></label><label>Email<input name="email" type="email" required /></label>
       <label>Temporary password<input name="password" type="password" minLength={12} required autoComplete="new-password" /></label>
       <label>Role<select name="role"><option value="candidate">Candidate</option><option value="examiner">Examiner</option><option value="admin">Administrator</option></select></label>
+      <label>Class section (optional)<input name="section" placeholder="e.g. BSCS-5A" maxLength={40} />
+        <small>Examiners can invite a whole section to an exam at once.</small></label>
       <label className="check"><input type="checkbox" name="external" />Invite external user (outside the institution&apos;s domains)</label>
       <button className="primary" disabled={job.busy}>Create account</button>
-    </form></section><section className="panel"><h2>CSV import</h2><p className="muted">Columns: name, email, password, role, and optional external (true/false).</p>
+    </form></section><section className="panel"><h2>CSV import</h2><p className="muted">Columns: name, email, password, role, and optional external (true/false) and section (e.g. BSCS-5A).</p>
       <form onSubmit={bulk}><label>CSV file<input name="file" type="file" accept=".csv" /></label><label>Or paste CSV<textarea name="csv" /></label>
         <div className="actions"><button value="preview" disabled={job.busy}>Preview</button><button value="commit" disabled={job.busy || !preview?.valid.length}>Import valid rows</button></div></form>
       {preview && <><p>{preview.valid.length} valid · {preview.imported} imported</p>

@@ -648,7 +648,7 @@ describe("SecureExam HTTP API", () => {
       candidates: [{ candidateId: identities.candidate }, { candidateId: identities.candidate2 }] } });
     const enrollmentOf = (id: string) => enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === id).id;
     const inbox = async (cookie: string) => (await request("/api/notifications", { cookie })).data;
-    expect((await inbox(candidate)).items).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "enrolment", title: "You are enrolled in Dispute exam" })]));
+    expect((await inbox(candidate)).items).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "enrolment", title: "You're invited to Dispute exam" })]));
 
     await request(draft.exam + "/announcements", { cookie: examiner, method: "POST", data: { message: "Bring a calculator.", candidateId: identities.candidate } });
     const mine = await inbox(candidate);
@@ -716,5 +716,67 @@ describe("SecureExam HTTP API", () => {
     expect(monitor.data.events.map(({ type }: { type: string }) => type)).toContain("camera_absence_limit");
     const queue = await request("/api/requests", { cookie: examiner });
     expect(queue.data).toEqual(expect.arrayContaining([expect.objectContaining({ attemptId: started.data.id, status: "pending_examiner" })]));
+  });
+
+  it("invites a whole class section or a few picked people, and a re-invite only adds newcomers", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const admin = await login("admin");
+    const examiner = await login("examiner");
+    const other = await login("examiner2");
+    const make = async (name: string, section?: string) => {
+      const made = await request("/api/admin/users", { cookie: admin, method: "POST", data: { name, role: "candidate", password: "section-password-123",
+        email: name.toLowerCase().replace(/\s+/g, ".") + "@example.test", ...(section === undefined ? {} : { section }) } });
+      expect(made.status, JSON.stringify(made)).toBe(201);
+      return made.data as { id: string; section: string | null };
+    };
+    // Section names are normalised, so " test  7a " and "TEST 7A" are the same class.
+    const [ali, sara, omar] = [await make("Ali Seven", " test  7a "), await make("Sara Seven", "TEST 7A"), await make("Omar Seven", "Test 7a")];
+    expect([ali.section, sara.section, omar.section]).toEqual(["TEST 7A", "TEST 7A", "TEST 7A"]);
+    const zara = await make("Zara Eight", "TEST 8B");
+    const late = await make("Late Joiner", "");
+    expect(late.section).toBeNull();
+
+    const draft = await createDraft(examiner, { title: "Section invites", examType: "quiz", totalMarks: 1, settings: { integrityMode: "standard" } });
+    await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "2 + 2", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }] } });
+    const invite = (data: object, cookie = examiner) => request(draft.exam + "/enrollments", { cookie, method: "POST", data });
+    expectCode(await invite({ sections: [{ section: "TEST 7A" }] }), 409, "EXAM_NOT_PUBLISHED");
+    expect((await request(draft.exam + "/publish", { cookie: examiner, method: "POST" })).status).toBe(200);
+
+    expectCode(await request(draft.exam + "/roster", { cookie: other }), 403, "FORBIDDEN");
+    const roster = await request(draft.exam + "/roster", { cookie: examiner });
+    expect(roster.data.sections).toEqual(expect.arrayContaining([{ name: "TEST 7A", total: 3, invited: 0 }, { name: "TEST 8B", total: 1, invited: 0 }]));
+    expect(roster.data.people.find(({ id }: { id: string }) => id === late.id)).toMatchObject({ section: null, invited: false });
+
+    expectCode(await invite({}), 400, "VALIDATION_ERROR");
+    expectCode(await invite({ sections: [{ section: "NOPE 1" }] }), 400, "UNKNOWN_SECTION");
+    expectCode(await invite({ sections: [{ section: "TEST 7A" }] }, other), 403, "FORBIDDEN");
+
+    // A whole section (with extra time) plus one person picked from another section.
+    const first = await invite({ sections: [{ section: "test 7a", timeMultiplier: 1.5 }], candidates: [{ candidateId: zara.id }] });
+    expect(first.status, JSON.stringify(first)).toBe(200);
+    const ids = (rows: Array<{ candidateId: string }>) => rows.map(({ candidateId }) => candidateId).sort();
+    expect(ids(first.data)).toEqual([ali.id, sara.id, omar.id, zara.id].sort());
+    const row = (rows: Array<{ candidateId: string }>, id: string) => rows.find(({ candidateId }) => candidateId === id);
+    expect(row(first.data, ali.id)).toMatchObject({ timeMultiplier: 1.5, key: expect.any(String) });
+    expect(row(first.data, zara.id)).toMatchObject({ timeMultiplier: 1, key: expect.any(String) });
+
+    // Everyone in the section is in, so a second invite is refused; a newcomer is the only one added later.
+    expectCode(await invite({ sections: [{ section: "TEST 7A" }] }), 409, "ALREADY_INVITED");
+    expect((await request("/api/admin/users", { cookie: admin, method: "PATCH", data: { id: late.id, section: "test 7A" } })).data).toMatchObject({ section: "TEST 7A" });
+    const second = await invite({ sections: [{ section: "TEST 7A" }] });
+    expect(ids(second.data)).toEqual([late.id]);
+    const detail = await request("/api/exams?id=" + draft.examId, { cookie: examiner });
+    expect(row(detail.data.enrollments, ali.id)).toMatchObject({ timeMultiplier: 1.5 }); // untouched by the re-invite
+    const after = await request(draft.exam + "/roster", { cookie: examiner });
+    expect(after.data.sections).toEqual(expect.arrayContaining([{ name: "TEST 7A", total: 4, invited: 4 }]));
+    expect(row((await request(draft.exam + "/keys", { cookie: examiner })).data, late.id)).toMatchObject({ section: "TEST 7A", status: "active" });
+
+    const notices = await engine!.query<{ title: string; body: string }>("select title, body from notifications where user_id = $1", [late.id]);
+    expect(notices.rows).toEqual([expect.objectContaining({ title: "You're invited to Section invites", body: expect.stringContaining("activation key") })]);
+    const log = await request("/api/audit", { cookie: admin });
+    expect(log.data).toEqual(expect.arrayContaining([expect.objectContaining({ action: "candidates_enrolled", entityId: draft.examId,
+      after: expect.objectContaining({ enrollments: 1, sections: ["TEST 7A"] }) })]));
+    expect((await request("/api/admin/users", { cookie: admin, method: "PATCH", data: { id: zara.id, section: "" } })).data).toMatchObject({ section: null });
   });
 });

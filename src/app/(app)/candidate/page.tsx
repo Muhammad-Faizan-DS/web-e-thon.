@@ -55,7 +55,7 @@ export default async function CandidateDashboard() {
     ]} />
     <div className="layout"><div className="stack">
       <section className="panel"><h2>My exams</h2>
-        {available.length + upcoming.length === 0 ? <p className="empty">No open or upcoming exams. New ones appear here as soon as you are enrolled.</p>
+        {available.length + upcoming.length === 0 ? <p className="empty">No open or upcoming exams. New ones appear here as soon as an examiner invites you.</p>
           : <ul className="exam-cards">
             {available.map((exam) => <ExamCard key={exam.id} exam={exam} tone="mint" when="Open now" href={`/candidate/exams/${exam.id}`}
               cta={exam.attemptStatus === "in_progress" ? "Resume" : "Open"} />)}

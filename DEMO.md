@@ -23,7 +23,7 @@ Everything is one app: the homepage at `/`, sign-in at `/login`, and each role's
 - **Settings** → exam type presets (Practice / Quiz / Assignment / Midterm / Final), integrity mode, open-question limit, sequential reveal, camera check.
 - **Publish checklist** explains the paper: "draws 2 of 5 questions per candidate, seeded by their activation key".
 - **Sandbox preview** (not recorded).
-- **Candidates & keys**: enrol by email; every candidate gets a **personal key** automatically. Say: *"The key both unlocks the exam and seeds that candidate's paper — same key, same paper; different keys, different papers, all with equal difficulty."* Show Copy / CSV / Print.
+- **Candidates & keys → Invite candidates**: open **Arithmetic — upcoming**, pick **Whole sections → BSCS-5B**, then under **Pick people** tick one BSSE-3A student and press **Send 14 invites**. Pre-registered candidates are grouped by class section (set by an admin on **Users**, or a `section` CSV column); a re-invite only adds newcomers. **By email** still works for people without an account. Every candidate gets a **personal key** automatically. Say: *"The key both unlocks the exam and seeds that candidate's paper — same key, same paper; different keys, different papers, all with equal difficulty."* Show Copy / CSV / Print.
 
 ### 2. Candidate (`/candidate`) — take the exam (4 min)
 - Dashboard: Available / Upcoming / Completed, notification bell.
@@ -71,7 +71,7 @@ Legend: ✅ built and covered by automated tests · 🟢 built, checked by hand 
 | Phase 1 | Sections; manual / paste / CSV / JSON / Moodle XML / GIFT / ZIP authoring with row errors | ✅ |
 | Phase 1, §24.3 | Exam types + presets API, checklist with paper summary, sandbox | ✅ |
 | §24.3 | Step-by-step creation wizard with type cards | ⬜ (single settings form) |
-| Phase 1 | Enrol by email, extra time, paste accommodation, auto per-candidate keys, CSV / print | ✅ |
+| Phase 1 | Invite a whole class section or picked people, enrol by email, extra time, paste accommodation, auto per-candidate keys, CSV / print | ✅ |
 | BR-04 | Paper seeded by the candidate's activation key, drawn by blueprint within sections | ✅ |
 | Phase 2 | Dashboard buckets, desktop-only start (BR-18), 5 wrong keys → locked, start screen + 3-2-1 | ✅ |
 | Phase 3 | Server timer, palette, watermark, autosave, lock (409), flag, sequential reveal, open limit | ✅ |
