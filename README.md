@@ -54,3 +54,60 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 | **Fair randomization** | Every candidate gets a different paper, drawn from a blueprint so each paper has the same difficulty. |
 | **Humans decide integrity** | Browser signals become correlated incidents for an examiner to review. No cheating scores, no automatic deductions. |
 | **Privacy first** | Optional camera checks run on the candidate's device. No video leaves the browser and there is no face recognition. |
+
+## ✨ Features
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🛡️ Administrator
+- Institution-controlled accounts (no public sign-up)
+- Roles, deactivation and class sections
+- Oversight of every exam
+- Approve or reject re-attempt requests
+- Disputes inbox
+- Full audit log
+
+</td>
+<td width="33%" valign="top">
+
+### 📝 Examiner
+- Exam wizard with type presets (Practice, Quiz, Assignment, Midterm, Final)
+- Sections, blueprints and per-exam question authoring
+- Bulk import: CSV, JSON, Moodle XML, GIFT, plain text or ZIP, with row-level preview
+- Invite candidates by class section or individually; personal activation keys
+- Live monitor with command panel, announcements and read receipts
+- Grading, regrading, item analytics and collusion hints
+
+</td>
+<td width="33%" valign="top">
+
+### 🎓 Candidate
+- Dashboard of available, upcoming and completed exams
+- Full-screen exam workspace with a server-driven timer
+- "Saved ✓ / Offline · n queued" connection chip
+- Lock answers, ask the examiner for help, scratchpad
+- Custom workspace: font size, theme, layout
+- Results with PDF download and QR verification
+
+</td>
+</tr>
+</table>
+
+**Also included**
+
+- 📶 **Network-aware UI** — save status chip, offline queue and a clear banner if saving fails for more than 30 s.
+- 📄 **Verifiable PDF reports** — signed with an HMAC; the QR code opens the public `/verify/[code]` page.
+- 🧪 **Sandbox mode** — examiners try their own exam without the attempt being recorded or counted in analytics.
+- 📊 **Question analytics** — facility and discrimination per item, with flags for suspicious answer keys.
+- 🔔 **Notifications** — in-app bell for invites, results, requests and announcements.
+- 🎨 **A joyful, accessible design** — warm paper theme, emerald brand, light and dark modes, WCAG AA contrast and reduced-motion support.
+
+## 🏆 Innovation challenges
+
+| Challenge | How Fairmark answers it |
+| --- | --- |
+| **5.3 Failure-resilient** *(primary)* | Server-owned deadline, IndexedDB pending-save queue with per-question sequence numbers, heartbeat every 15 s, server-measured gaps, examiner-granted capped time credit, session takeover on another desktop, lazy finalization and idempotent submit. A candidate can never grant themselves time. |
+| **5.2 Fairness of randomized papers** *(secondary)* | Exams define a blueprint (count per topic × difficulty). Each paper draws randomly *within* each cell, seeded by the candidate's activation key: same key, same paper; different keys, different but equally difficult papers. |
+| **5.1 Integrity in the AI era** | An explainable integrity engine: fullscreen, visibility, focus, paste and optional camera signals are correlated into incidents with a priority and the question they happened on. An examiner marks each one *Cleared* or *Confirmed*. |
