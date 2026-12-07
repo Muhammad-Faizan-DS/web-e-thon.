@@ -53,9 +53,40 @@ function detect(video: HTMLVideoElement, detector: FaceDetector): CameraSignal |
   const { detections } = detector.detectForVideo(video, performance.now());
   if (detections.length > 1) return "camera_multiple_faces";
   const box = detections[0]?.boundingBox;
-  if (!box) return "camera_no_face";
-  return box.originX < 2 || box.originY < 2 || box.originX + box.width > video.videoWidth - 2 ||
-    box.originY + box.height > video.videoHeight - 2 ? "camera_out_of_frame" : null;
+  if (!box || box.width <= 0 || box.height <= 0) return "camera_no_face";
+  // Out of frame only when a real part of the face is cut off: a face close to a laptop camera often
+  // touches an edge, so ask for at least 80 % of the detected face box to be inside the picture.
+  const visibleWidth = Math.min(box.originX + box.width, video.videoWidth) - Math.max(box.originX, 0);
+  const visibleHeight = Math.min(box.originY + box.height, video.videoHeight) - Math.max(box.originY, 0);
+  const visible = Math.max(0, visibleWidth) * Math.max(0, visibleHeight) / (box.width * box.height);
+  return visible < 0.8 ? "camera_out_of_frame" : null;
+}
+
+const gateAdvice: Record<CameraSignal, string> = {
+  camera_no_face: "We couldn't see a face. Check the lighting and that nothing covers the camera, then try again.",
+  camera_multiple_faces: "More than one face is in view. Make sure only you are in front of the camera, then try again.",
+  camera_out_of_frame: "Part of your face is outside the picture. Center yourself in the preview, then try again.",
+  camera_return: "",
+};
+
+/**
+ * Looks at the camera for up to three seconds and passes once three frames in a row show one face in view.
+ * A single frame is not enough: a blink, a head turn or a webcam still adjusting its exposure would fail a real person.
+ */
+async function checkFrames(video: HTMLVideoElement, detector: FaceDetector): Promise<CameraSignal | null> {
+  const seen: CameraSignal[] = [];
+  let good = 0;
+  const until = performance.now() + 3_000;
+  while (performance.now() < until) {
+    const status = detect(video, detector);
+    if (!status && ++good >= 3) return null;
+    if (status) { good = 0; seen.push(status); }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  // Report the problem seen most often, so the advice matches what the camera showed.
+  const counts = new Map<CameraSignal, number>();
+  for (const status of seen) counts.set(status, (counts.get(status) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "camera_no_face";
 }
 
 export function CameraGate({ onReady }: { onReady: (ready: boolean) => void }) {
@@ -67,9 +98,9 @@ export function CameraGate({ onReady }: { onReady: (ready: boolean) => void }) {
     setState({ busy: true, text: "" });
     try {
       const active = await prepareVideo(video.current);
-      const status = detect(video.current, active.detector);
+      const status = await checkFrames(video.current, active.detector);
       onReady(!status);
-      setState({ busy: false, text: status ? "Position one face fully within the camera frame and check again." : "Camera check passed." });
+      setState({ busy: false, text: status ? gateAdvice[status] : "Camera check passed." });
     } catch (error) {
       setState({ busy: false, text: message(error) });
       stopCamera();
@@ -83,22 +114,38 @@ export function CameraGate({ onReady }: { onReady: (ready: boolean) => void }) {
   </section>;
 }
 
-export async function monitorCamera(video: HTMLVideoElement, warning: (signal: CameraSignal, frames: string[]) => void) {
+/** How long a problem must last before it is reported, so one blink or head turn never raises a warning. */
+const persistFor: Record<Exclude<CameraSignal, "camera_return">, number> = {
+  camera_no_face: 5_000, camera_multiple_faces: 3_000, camera_out_of_frame: 3_000,
+};
+
+/**
+ * Checks the camera every 1.5 s during the exam. A problem is reported once it has lasted long enough (persistFor),
+ * then at most once per 20 s for each kind of problem (PRD §9). `cleared` is called when the candidate is back in view.
+ */
+export async function monitorCamera(video: HTMLVideoElement, warning: (signal: CameraSignal, frames: string[]) => void, cleared?: () => void) {
   const active = await prepareVideo(video);
-  let missingSince = 0;
-  let last = -Infinity;
+  let current: CameraSignal | null = null;
+  let since = 0;
+  const lastSent = new Map<CameraSignal, number>();
   let recording = false;
   let cancelled = false;
   let absent = false;
+  let warned = false;
   const timer = setInterval(async () => {
     if (recording || cancelled || video.readyState < 2) return;
     const signal = detect(video, active.detector);
     const now = performance.now();
-    if (signal === "camera_no_face") missingSince ||= now;
-    else missingSince = 0;
-    // Tell the server the face is back so the 10-minute absence clock stops.
-    if (absent && signal !== "camera_no_face") { absent = false; warning("camera_return", []); }
-    if (!signal || now - last < 20_000 || (signal === "camera_no_face" && now - missingSince < 5_000)) return;
+    if (signal !== current) { current = signal; since = now; }
+    if (!signal) {
+      // Tell the server the face is back so the 10-minute absence clock stops.
+      if (absent) { absent = false; warning("camera_return", []); }
+      else if (warned) cleared?.();
+      warned = false;
+      return;
+    }
+    if (signal !== "camera_no_face" && absent) { absent = false; warning("camera_return", []); }
+    if (now - since < persistFor[signal as keyof typeof persistFor] || now - (lastSent.get(signal) ?? -Infinity) < 20_000) return;
     recording = true;
     try {
       const canvas = document.createElement("canvas");
@@ -113,7 +160,8 @@ export async function monitorCamera(video: HTMLVideoElement, warning: (signal: C
       }
       if (!cancelled) warning(signal, frames);
       if (signal === "camera_no_face") absent = true;
-      last = now;
+      warned = true;
+      lastSent.set(signal, now);
     } finally { recording = false; }
   }, 1_500);
   return () => { cancelled = true; clearInterval(timer); stopCamera(); };

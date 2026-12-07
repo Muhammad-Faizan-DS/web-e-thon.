@@ -301,7 +301,7 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
         : type === "camera_no_face" ? "No face detected. Stay in view: after 10 minutes away the attempt is voided for review."
         : type === "camera_multiple_faces" ? "More than one person is in view. This is flagged for your examiner." : "Center your face in the camera.");
       void signal(type, frames.length ? { frames } : {});
-    }).then((stop) => { if (stopped) stop(); else dispose = stop; }).catch((cause) => setNotice(message(cause)));
+    }, () => setNotice((text) => text.startsWith("More than one person") || text.startsWith("Center your face") ? "Thanks, you're back in view." : text)).then((stop) => { if (stopped) stop(); else dispose = stop; }).catch((cause) => setNotice(message(cause)));
     return () => { stopped = true; dispose?.(); };
   }, [cameraRequired, inProgress, signal, started]);
 
