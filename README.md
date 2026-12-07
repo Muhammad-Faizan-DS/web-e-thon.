@@ -396,3 +396,53 @@ Fairmark deploys as **one Vercel project** with a **Neon** database.
 - **Answers** — saves take `{ sessionId, answers: [{ qid, response, seq }] }` with increasing per-question sequence numbers, so retries and reordering are safe.
 - **Imports** — CSV (`type,topic,difficulty,text,marks,options` or `question,option_a,option_b,answer,topic,difficulty,marks`), JSON, Moodle XML, GIFT, numbered plain text, or a ZIP of those. The preview validates every row before anything is saved.
 - **Contracts** — [core](src/lib/contracts/core.ts), [operations](src/lib/contracts/operations.ts), [sections](src/lib/contracts/sections.ts). [PRD §12](PRD.md#12-api-contract-dev-a-owns-dev-b-consumes) has the full route inventory and role rules.
+
+## 🧭 Requirement ambiguities we resolved
+
+| # | Ambiguity | Resolution |
+| --- | --- | --- |
+| 1 | Multi-select marking unspecified | Three configurable rules: all-or-nothing, partial, partial with negatives |
+| 2 | Who sets an exam "ongoing"? | Derived from time, never set by hand |
+| 3 | Window vs. duration | Deadline = `min(start + duration, window end)`, shown before starting |
+| 4 | Randomization vs. fairness | Blueprint sampling per topic × difficulty |
+| 5 | Monitoring is "not conclusive" | Incidents are reviewed by people; no automatic deductions |
+| 6 | A browser can't be locked down | Layered prevention, detection and evidence — stated openly |
+| 7 | Re-attempts unspecified | Strict-mode policy: examiner forwards, admin approves, fresh paper |
+| 8 | Editing an exam after it starts | Frozen, except extending the end time |
+| 9 | Offline at the deadline | Server-measured gap rule with examiner-granted, capped credit |
+
+## ⚠️ Known limitations
+
+We prefer to say these out loud:
+
+- **Browser integrity signals are hints, not proof.** They can't establish identity or enforce OS-level lockdown; they inform a human reviewer.
+- **Camera checks rely on the client.** A modified client that stops sending camera signals can't be detected that way.
+- **Desktop only for exams.** Chrome and Edge (latest) are supported; phones and "desktop site" mode are blocked from the exam workspace.
+- **Polling, not push.** The live monitor refreshes every few seconds because serverless hosting can't hold WebSockets.
+- **Out of scope by design:** Safe Exam Browser, screen sharing, audio monitoring, face recognition, numeric cheating scores and LTI.
+
+## 🤝 Contributing
+
+1. Read [PRD.md](PRD.md) and find the section and `BR` / `T` ids for your change.
+2. Branch off `main` with a short-lived feature branch.
+3. Work in this order: **contract (Zod) → server logic → route → UI → test**. Contract changes ship with their server change and route in the same commit.
+4. Enforce auth, role and ownership on the server for every protected route.
+5. Follow [DESIGN.md](DESIGN.md) for any UI change.
+6. Run `pnpm lint && pnpm typecheck && pnpm test`, then open a pull request using the [template](.github/pull_request_template.md). Use [Conventional Commits](https://www.conventionalcommits.org/).
+
+## 📚 Documentation
+
+| Document | Contents |
+| --- | --- |
+| [PRD.md](PRD.md) | Requirements, user flow, state machines, data model, business rules, API contract, test matrix |
+| [DESIGN.md](DESIGN.md) | Design tokens, palette, stickers, motion and accessibility rules |
+| [DEMO.md](DEMO.md) | A 15-minute guided walkthrough for each role |
+| [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md) | Instructions for AI coding agents working in this repository |
+
+---
+
+<div align="center">
+
+Built for **Technoverse 5.0 · Web-e-Thon** · COMSATS Lahore
+
+</div>
