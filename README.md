@@ -111,3 +111,90 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 | **5.3 Failure-resilient** *(primary)* | Server-owned deadline, IndexedDB pending-save queue with per-question sequence numbers, heartbeat every 15 s, server-measured gaps, examiner-granted capped time credit, session takeover on another desktop, lazy finalization and idempotent submit. A candidate can never grant themselves time. |
 | **5.2 Fairness of randomized papers** *(secondary)* | Exams define a blueprint (count per topic × difficulty). Each paper draws randomly *within* each cell, seeded by the candidate's activation key: same key, same paper; different keys, different but equally difficult papers. |
 | **5.1 Integrity in the AI era** | An explainable integrity engine: fullscreen, visibility, focus, paste and optional camera signals are correlated into incidents with a priority and the question they happened on. An examiner marks each one *Cleared* or *Confirmed*. |
+
+## 🧰 Tech stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Framework | **Next.js 16** (App Router) + **React 19** + **TypeScript** | One deployable for UI and API; server code keeps answer keys off the client; types shared end to end |
+| Database | **PostgreSQL** (Neon in production, PGlite locally) | Foreign keys, unique constraints, transactions and row locks are exactly what exam state needs |
+| ORM | **Drizzle ORM** + drizzle-kit | Close to SQL, fully typed, plain SQL migrations |
+| Auth | **Auth.js** credentials + bcrypt | No paid identity provider; httpOnly session cookies; role re-read on every request |
+| Validation | **Zod** contracts in `src/lib/contracts` | The same rules validate forms and API requests |
+| UI | **Tailwind CSS 4**, Radix primitives, lucide icons, Motion | Accessible building blocks with a custom design system |
+| Offline queue | **idb-keyval** (IndexedDB) | Durable pending saves across refreshes and outages |
+| PDF and QR | **@react-pdf/renderer**, **qrcode** | Server-side reports, no paid service |
+| Imports | **papaparse**, **fast-xml-parser** + custom GIFT parser | CSV, JSON, Moodle XML and GIFT |
+| Camera *(optional)* | **@mediapipe/tasks-vision** BlazeFace, self-hosted | Runs on the device; no video upload |
+| Tests | **Vitest** | Unit tests and an HTTP integration suite against in-memory PostgreSQL |
+| Hosting | **Vercel** + **Neon** | Free tiers, preview deploys per pull request |
+
+Deliberately **not** used: a separate backend service, Redis, WebSockets (polling works on serverless), Safe Exam Browser, screen sharing, audio monitoring, biometrics or paid AI APIs.
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+  subgraph Client["Browser — untrusted display and sensor"]
+    UI[Homepage, sign-in and role workspaces]
+    WS[Exam workspace]
+    DET[Integrity detectors<br/>fullscreen · visibility · focus · paste · camera]
+    Q[(IndexedDB<br/>pending-save queue)]
+  end
+  subgraph Server["Next.js server — source of truth"]
+    AUTH[Auth.js + role and ownership checks]
+    API[API route handlers]
+    ENG[Attempt engine<br/>timer · state machine · reveal · open limit]
+    GR[Grading]
+    INT[Integrity engine<br/>event correlation · incidents]
+    AN[Analytics<br/>item stats · fairness · collusion]
+    PDF[PDF + QR signer]
+  end
+  DB[(PostgreSQL)]
+  UI --> AUTH --> API
+  WS --> Q --> API
+  DET --> API
+  API --> ENG & GR & INT & AN & PDF
+  ENG & GR & INT & AN & PDF --> DB
+```
+
+**Trust rule:** every client signal is untrusted evidence. Every rule that matters — time, eligibility, ownership, locks, limits, submissions and grading — is enforced on the server. Hidden buttons are only a convenience.
+
+<details>
+<summary><b>Attempt lifecycle</b></summary>
+
+```mermaid
+stateDiagram-v2
+  [*] --> NotStarted
+  NotStarted --> InProgress: valid key, inside window
+  InProgress --> InProgress: save · heartbeat · takeover
+  InProgress --> Submitted: candidate submits
+  InProgress --> Submitted: deadline passes (lazy finalize)
+  InProgress --> Voided: strict-mode violation
+  Voided --> [*]: re-attempt request → examiner → admin
+  Submitted --> Graded
+  Graded --> Published
+  Published --> [*]
+```
+
+The deadline is `min(start + duration, window end)`, computed and stored on the server. See [PRD §6](PRD.md#6-state-machines) for every state machine.
+
+</details>
+
+<details>
+<summary><b>Roles and permissions</b></summary>
+
+| Capability | Admin | Examiner | Candidate |
+| --- | :-: | :-: | :-: |
+| Manage users and roles | ✅ | ❌ | ❌ |
+| Create, configure and publish exams | view all | ✅ own | ❌ |
+| Invite candidates, issue activation keys | ❌ | ✅ own | ❌ |
+| Live monitoring, announcements, time credit | view | ✅ own | ❌ |
+| Review incidents | ✅ | ✅ | ❌ |
+| Re-attempt requests | **approve / reject** | note and forward | created automatically |
+| Grade and publish results | ❌ | ✅ own | ❌ |
+| Take exams | ❌ | sandbox only | ✅ when invited |
+| View results | all | own exams | own, once published |
+| Audit log | ✅ | own exams | ❌ |
+
+</details>
