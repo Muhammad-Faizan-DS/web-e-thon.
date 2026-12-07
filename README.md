@@ -274,3 +274,62 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 `pnpm db:seed` creates an administrator, two examiners, 40 fictional candidates, 60 questions, and completed, live, upcoming and practice exams — including a question with a deliberately wrong answer key and a colluding pair so the analytics have something to find. It refuses to run with `NODE_ENV=production`.
 
 For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
+
+## 🗂️ Project structure
+
+```text
+.
+├── db/
+│   ├── schema.ts                 # Drizzle schema
+│   └── migrations/               # SQL migrations
+├── scripts/
+│   ├── seed.ts                   # demo data
+│   ├── smoke.mjs                 # post-deploy smoke test
+│   └── vision-assets.mjs         # camera model setup
+├── src/
+│   ├── app/
+│   │   ├── page.tsx              # homepage
+│   │   ├── (auth)/login/         # sign-in
+│   │   ├── (app)/                # signed-in area: admin, examiner, candidate
+│   │   ├── api/                  # HTTP routes
+│   │   └── verify/[code]/        # public QR target (keep this URL stable)
+│   ├── server/                   # services: auth, exams, attempts, grading, integrity…
+│   ├── lib/contracts/            # Zod contracts shared by routes and UI
+│   ├── components/
+│   │   ├── landing/              # homepage sections
+│   │   ├── dashboard/            # app shell, navigation, role guard
+│   │   ├── backend-preview/      # role workspaces (builder, monitor, exam…)
+│   │   └── ui/, common/          # shared UI kit
+│   └── hooks/
+├── PRD.md                        # product requirements (source of truth)
+├── DESIGN.md                     # visual system
+└── DEMO.md                       # judge / demo walkthrough
+```
+
+| URL | What it is |
+| --- | --- |
+| `/` | Homepage |
+| `/login` | Sign-in |
+| `/admin/…` | Accounts, exam oversight, re-attempt decisions, disputes, audit log |
+| `/examiner/…` | Exam builder, questions and imports, candidates and keys, live monitor, grading, analytics |
+| `/candidate/…` | Exams, the exam workspace, results with PDF and QR verification, settings |
+| `/verify/[code]` | Public QR target printed on result PDFs |
+| `/api/…` | JSON API (see [PRD §12](PRD.md#12-api-contract-dev-a-owns-dev-b-consumes)) |
+
+Old `/portal/…` links redirect to the same page without the prefix.
+
+## 📜 Scripts
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Start the development server |
+| `pnpm build` | Prepare camera assets and build for production |
+| `pnpm start` | Serve the production build |
+| `pnpm lint` | ESLint |
+| `pnpm typecheck` | TypeScript, no emit |
+| `pnpm test` | Unit and HTTP integration tests (Vitest) |
+| `pnpm db:generate` | Generate a migration from `db/schema.ts` |
+| `pnpm db:migrate` | Apply migrations |
+| `pnpm db:seed` | Load demo data (never in production) |
+| `pnpm vision:setup` | Copy MediaPipe files and download the face model |
+| `pnpm smoke <url>` | Smoke-test a running deployment |
