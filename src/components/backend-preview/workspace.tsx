@@ -98,7 +98,8 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
 
   const flush = useCallback(async function send(): Promise<boolean> {
     if (sending.current) return sending.current;
-    const batch = [...changes.current.values()];
+    // Send exactly the fields the save contract allows, whatever else a queued change may carry.
+    const batch = [...changes.current.values()].map(({ qid, response, seq }) => ({ qid, response, seq }));
     if (!batch.length) return true;
     if (!token.current || !navigator.onLine) return false;
     const flight = (async () => {

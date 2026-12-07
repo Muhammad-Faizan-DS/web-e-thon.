@@ -24,11 +24,16 @@ function complete(tx: IDBTransaction) {
   });
 }
 
-export async function readDrafts(scope: string): Promise<Draft[]> {
+/**
+ * The answers still waiting to be saved for this attempt. Only the fields the server accepts are returned:
+ * the stored record also carries its `scope` and `key`, and sending those made every save after a page
+ * refresh fail validation, leaving the queue stuck.
+ */
+export async function readDrafts(scope: string): Promise<Change[]> {
   const db = await database();
   return new Promise((resolve, reject) => {
     const request = db.transaction("answers").objectStore("answers").index("scope").getAll(scope);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => resolve((request.result as Draft[]).map(({ qid, response, seq }) => ({ qid, response, seq })));
     request.onerror = () => reject(request.error);
   });
 }
