@@ -333,3 +333,66 @@ Old `/portal/…` links redirect to the same page without the prefix.
 | `pnpm db:seed` | Load demo data (never in production) |
 | `pnpm vision:setup` | Copy MediaPipe files and download the face model |
 | `pnpm smoke <url>` | Smoke-test a running deployment |
+
+## 🧪 Testing
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test
+```
+
+`pnpm test` runs unit tests and an HTTP integration suite that starts Next.js against an isolated in-memory PostgreSQL, so no external database is needed.
+
+<details>
+<summary><b>Try to break it — the edge cases we handle</b></summary>
+
+| ID | Scenario | Expected |
+| --- | --- | --- |
+| T01 | Candidate opens another candidate's result URL or API | 403, logged |
+| T02 | Examiner opens another examiner's exam | 403 |
+| T03 | Start before or after the window | Blocked with a message |
+| T04 | Not invited / wrong key five times | Blocked / key locked and alert |
+| T06 | Change the OS clock | No effect on the timer |
+| T07 | Refresh mid-exam | Same answers, time and position |
+| T08 | Close the browser, return after the deadline | Already submitted |
+| T09 | Double-click submit | Exactly one submission |
+| T10 | Go offline in DevTools | Queue chip, syncs on reconnect |
+| T11 | Open a second tab | Takeover; the old tab becomes read-only |
+| T13 | Lock, then change an answer | 409, UI shows locked |
+| T16 | Look for the answer key in network payloads | Absent |
+| T20 | Press Esc in strict mode | Void → request → examiner forwards → admin approves → fresh paper |
+| T23 | Publish with ungraded answers or unreviewed incidents | Blocked, with counts |
+| T27 | Tamper with a verification code | "Not valid" |
+| T29 | Deactivate a user mid-session | Next request is 401 |
+
+The full matrix (T01–T30) is in [PRD §14](PRD.md#14-edge-case-test-matrix-judges-will-try-these).
+
+</details>
+
+## ☁️ Deployment
+
+Fairmark deploys as **one Vercel project** with a **Neon** database.
+
+1. **Database** — create a Neon project and copy the pooled connection string. From your machine:
+   ```bash
+   DATABASE_URL=<neon url> pnpm db:migrate
+   ```
+   ```bash
+   DATABASE_URL=<neon url> SEED_PASSWORD=<demo password> AUTH_SECRET=<same secret as Vercel> pnpm db:seed
+   ```
+2. **Environment** — in Vercel, set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET`; optionally `AUTH_URL`, `SHOW_DEMO_ACCOUNTS=1` and `DEMO_PASSWORD`.
+3. **Deploy** from `main`. `vercel.json` schedules `/api/cron/finalize` daily; attempts are also finalized on every read, so nothing depends on it.
+4. **Health check** — `/api/health` returns `200 {"status":"ok"}` only when the database answers, all migrations are applied and the required settings exist.
+5. **Smoke test** — checks health, sign-in, role isolation, the live monitor, the publish checklist, keys, analytics and a tampered verification code, and exits non-zero on any failure:
+   ```bash
+   SMOKE_PASSWORD=<demo password> SMOKE_EXAMINER=examiner@example.test SMOKE_CANDIDATE=candidate@example.test pnpm smoke https://<your-app>.vercel.app
+   ```
+   For a protected preview deployment, also set `VERCEL_BYPASS`.
+
+## 🔌 API overview
+
+- **Responses** — protected JSON endpoints return `{ data }` or `{ error: { code, message, fieldErrors? } }`. Attempt endpoints also return an ISO UTC `serverNow`.
+- **Auth** — `POST /api/auth/login` (JSON email and password) sets the session cookie; `GET /api/auth/me` returns the signed-in user. Role and account status are re-read on every protected request.
+- **Exam sessions** — question reads require `x-exam-session-id`; mutations carry the current `sessionId`. Heartbeat accepts `{ takeover: true, deviceCheck }` to resume on another desktop, which invalidates the previous writer.
+- **Answers** — saves take `{ sessionId, answers: [{ qid, response, seq }] }` with increasing per-question sequence numbers, so retries and reordering are safe.
+- **Imports** — CSV (`type,topic,difficulty,text,marks,options` or `question,option_a,option_b,answer,topic,difficulty,marks`), JSON, Moodle XML, GIFT, numbered plain text, or a ZIP of those. The preview validates every row before anything is saved.
+- **Contracts** — [core](src/lib/contracts/core.ts), [operations](src/lib/contracts/operations.ts), [sections](src/lib/contracts/sections.ts). [PRD §12](PRD.md#12-api-contract-dev-a-owns-dev-b-consumes) has the full route inventory and role rules.
