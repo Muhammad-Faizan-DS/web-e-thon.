@@ -17,6 +17,7 @@
     "db:migrate": "drizzle-kit migrate",
     "vision:setup": "node scripts/vision-assets.mjs",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
+    "db:seed:camera": "tsx --env-file-if-exists=.env.local scripts/seed-camera.ts",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
