@@ -198,3 +198,79 @@ The deadline is `min(start + duration, window end)`, computed and stored on the 
 | Audit log | ✅ | own exams | ❌ |
 
 </details>
+
+## 🚀 Quick start
+
+**Prerequisites:** Node.js **22.20+** and pnpm **11.25** (pinned in [package.json](package.json); `npx pnpm@11.25.0` works without a global install).
+
+```bash
+git clone https://github.com/Muhammad-Faizan-DS/web-e-thon. fairmark
+cd fairmark
+pnpm install --frozen-lockfile
+```
+
+**1. Start a development database.** For a throwaway one, run this in its own terminal (fewer connections keep PGlite stable; it can still drop a request now and then under parallel load):
+
+```bash
+pnpm exec pglite-server --host 127.0.0.1 --port 54329 --max-connections 20
+```
+
+A local PostgreSQL server or a dedicated Neon database works too.
+
+**2. Configure the environment.** Copy [.env.example](.env.example) to `.env.local` and fill it in (see [Environment variables](#-environment-variables)). For the PGlite database above:
+
+```bash
+DATABASE_URL=postgresql://test:test@127.0.0.1:54329/postgres
+```
+
+Generate each secret with:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+**3. Migrate, seed and run.**
+
+```bash
+pnpm db:migrate
+```
+
+```bash
+pnpm db:seed
+```
+
+```bash
+pnpm dev
+```
+
+Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-accounts-and-seed-data). The seed prints a one-time activation key for the candidate's live exam.
+
+> [!TIP]
+> Camera-checked exams only: run `pnpm vision:setup` before building or serving. It copies the MediaPipe WebAssembly files and downloads the pinned BlazeFace model so detection runs on the device. `pnpm build` does this for you.
+
+## 🔐 Environment variables
+
+| Variable | Required | Description |
+| --- | :-: | --- |
+| `DATABASE_URL` | ✅ | PostgreSQL connection string (Neon pooled URL in production). |
+| `AUTH_SECRET` | ✅ | Signs sessions, activation keys and report verification codes. Keep it identical everywhere the app and seed run. |
+| `CRON_SECRET` | ✅ | Authorizes the optional expiry sweeper `/api/cron/finalize`. |
+| `AUTH_URL` | | Pins one public origin for report links; otherwise the request host is used. |
+| `SEED_PASSWORD` | seed only | Password given to every demo account (12–72 characters). |
+| `SHOW_DEMO_ACCOUNTS` | | `1` shows the demo shortcuts on a deployment (always shown in development). |
+| `DEMO_PASSWORD` | | When set, the shortcuts also fill this password. Public demos only — leave unset for a real institution. |
+
+> [!WARNING]
+> Never commit `.env*` files. `.env.example` holds names only.
+
+## 👥 Demo accounts and seed data
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Administrator | `admin@example.test` | your `SEED_PASSWORD` |
+| Examiner | `examiner@example.test` | your `SEED_PASSWORD` |
+| Candidate | `candidate@example.test` | your `SEED_PASSWORD` |
+
+`pnpm db:seed` creates an administrator, two examiners, 40 fictional candidates, 60 questions, and completed, live, upcoming and practice exams — including a question with a deliberately wrong answer key and a colluding pair so the analytics have something to find. It refuses to run with `NODE_ENV=production`.
+
+For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
