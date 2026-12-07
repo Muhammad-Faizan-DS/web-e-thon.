@@ -14,7 +14,13 @@ A dropped connection costs no one a mark, every randomized paper is equally diff
 [![Vitest](https://img.shields.io/badge/tested_with-Vitest-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Deploy on Vercel](https://img.shields.io/badge/deploy-Vercel-000000?logo=vercel&logoColor=white)](#-deployment)
 
-**[Features](#-features)** · **[Quick start](#-quick-start)** · **[Architecture](#-architecture)** · **[Demo guide](DEMO.md)** · **[Product spec](PRD.md)** · **[Design system](DESIGN.md)**
+<br/>
+
+<img src="docs/screenshots/homepage.png" alt="Fairmark homepage" width="900"/>
+
+<br/>
+
+**[Features](#-features)** · **[Screenshots](#-screenshots)** · **[Quick start](#-quick-start)** · **[Architecture](#-architecture)** · **[Demo guide](DEMO.md)** · **[Product spec](PRD.md)** · **[Design system](DESIGN.md)**
 
 </div>
 
@@ -27,6 +33,7 @@ A dropped connection costs no one a mark, every randomized paper is equally diff
 
 - [Why Fairmark](#-why-fairmark)
 - [Features](#-features)
+- [Screenshots](#-screenshots)
 - [Innovation challenges](#-innovation-challenges)
 - [Tech stack](#-tech-stack)
 - [Architecture](#-architecture)
@@ -103,6 +110,32 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - 📊 **Question analytics** — facility and discrimination per item, with flags for suspicious answer keys.
 - 🔔 **Notifications** — in-app bell for invites, results, requests and announcements.
 - 🎨 **A joyful, accessible design** — warm paper theme, emerald brand, light and dark modes, WCAG AA contrast and reduced-motion support.
+
+## 📸 Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/live-monitor.png" alt="Examiner live monitor"/><p align="center"><b>Live monitor</b> — every candidate's progress, time left and alerts on one screen</p></td>
+<td width="50%"><img src="docs/screenshots/exam-workspace.png" alt="Candidate exam workspace"/><p align="center"><b>Exam workspace</b> — server timer, save status, watermark and question navigator</p></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/analytics.png" alt="Exam analytics"/><p align="center"><b>Analytics</b> — score distribution and item analysis</p></td>
+<td><img src="docs/screenshots/results.png" alt="Candidate results"/><p align="center"><b>Results</b> — friendly feedback, PDF report and QR verification</p></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/examiner-dashboard.png" alt="Examiner dashboard"/><p align="center"><b>Examiner dashboard</b></p></td>
+<td><img src="docs/screenshots/candidate-dashboard.png" alt="Candidate dashboard"/><p align="center"><b>Candidate dashboard</b></p></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/exam-builder.png" alt="Exam builder questions tab"/><p align="center"><b>Exam builder</b> — sections and questions</p></td>
+<td><img src="docs/screenshots/admin-dashboard.png" alt="Administrator dashboard"/><p align="center"><b>Administrator dashboard</b></p></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="docs/screenshots/sign-in.png" alt="Sign-in page" width="70%"/><p align="center"><b>Sign-in</b></p></td>
+</tr>
+</table>
+
+<sub>Screenshots use the fictional seed data from <code>pnpm db:seed</code>.</sub>
 
 ## 🏆 Innovation challenges
 
