@@ -321,13 +321,33 @@ describe("SecureExam HTTP API", () => {
     expect(queue).toMatchObject({ status: 200, data: { blockers: { ungraded: 1, unreviewed: 1 } } });
     const grade = (marks: number) => request("/api/answers/" + attemptId + "/" + qid + "/grade", { cookie: examiner, method: "PATCH", data: { marks, feedback: "Correct core idea." } });
     expectCode(await grade(4.25), 400, "MARKS_OUT_OF_RANGE");
+    // Only the exam's own examiner can see the queue or grade it.
+    const otherExaminer = await login("examiner2");
+    expectCode(await request(fixture.exam + "/grading", { cookie: otherExaminer }), 403, "FORBIDDEN");
+    expectCode(await request("/api/answers/" + attemptId + "/" + qid + "/grade", { cookie: otherExaminer, method: "PATCH",
+      data: { marks: 4, feedback: "Not my exam." } }), 403, "FORBIDDEN");
     expect(await grade(3.75)).toMatchObject({ status: 200, data: { score: 3.75 } });
+    const regrade = (cookie: string, data: object) => request(fixture.exam + "/results/regrade", { cookie, method: "POST",
+      data: { attemptId, qid, marks: 4, feedback: "Full marks after review.", ...data } });
+    expectCode(await regrade(examiner, { reason: "Second look at the answer." }), 409, "REGRADE_REQUIRED"); // not published yet
     const monitor = await request(fixture.exam + "/monitor", { cookie: admin });
     expect(monitor).toMatchObject({ status: 200, data: { incidents: [expect.objectContaining({ reviewStatus: "unreviewed" })] } });
     expect((await request("/api/incidents/" + monitor.data.incidents[0].id, { cookie: examiner, method: "PATCH",
       data: { status: "cleared", note: "Reviewed blocked paste." } })).status).toBe(200);
     expect(await publish()).toMatchObject({ status: 200, data: { published: true } });
     expect(await request("/api/candidate/results", { cookie: candidate })).toMatchObject({ status: 200, data: [expect.objectContaining({ score: 3.75 })] });
+    // Once published, a grade can only change through a regrade with a recorded reason.
+    expectCode(await grade(4), 409, "REGRADE_REQUIRED");
+    expectCode(await regrade(examiner, {}), 400, "VALIDATION_ERROR");
+    expectCode(await regrade(otherExaminer, { reason: "Trying someone else's exam." }), 403, "FORBIDDEN");
+    expectCode(await regrade(examiner, { marks: 5, reason: "More than the question is worth." }), 400, "MARKS_OUT_OF_RANGE");
+    expect(await regrade(examiner, { reason: "Candidate's dispute upheld on review." })).toMatchObject({ status: 200, data: { score: 4 } });
+    const regraded = await request("/api/candidate/results", { cookie: candidate });
+    expect(regraded.data[0]).toMatchObject({ score: 4, questions: [expect.objectContaining({ awarded: 4, regradedAt: expect.any(String),
+      feedback: "Full marks after review." })] });
+    expect(JSON.stringify(regraded.data)).not.toMatch(/answerKey|"key"/); // BR-05: no answer keys in candidate results
+    expect((await request("/api/audit", { cookie: admin })).data).toEqual(expect.arrayContaining([expect.objectContaining({
+      action: "answer_regraded", entityId: attemptId, reason: "Candidate's dispute upheld on review." })]));
     expect((await request("/api/candidate/results", { cookie: other })).data).toEqual([]);
     const pdf = "/api/reports/" + attemptId + "/pdf";
     expectCode(await request(pdf, { cookie: other }), 403, "FORBIDDEN");
@@ -335,9 +355,72 @@ describe("SecureExam HTTP API", () => {
     expect(download.status, download.status === 200 ? "" : await download.clone().text()).toBe(200);
     expect(Buffer.from(await download.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF");
     const report = await engine!.query<{ verify_code: string }>("select verify_code from reports where attempt_id = $1", [attemptId]);
-    expect(await request("/api/verify/" + report.rows[0].verify_code)).toMatchObject({ data: { valid: true, score: 3.75, name: "O*** c***" } });
+    expect(await request("/api/verify/" + report.rows[0].verify_code)).toMatchObject({ data: { valid: true, score: 4, name: "O*** c***" } }); // reflects the regrade
     expect(await request("/api/verify/" + "0".repeat(40))).toMatchObject({ data: { valid: false } });
     expect(await request(fixture.exam + "/analytics/fairness", { cookie: examiner })).toMatchObject({ data: { simulations: 500 } });
+  }, 90_000);
+
+  it("routes disputes to the right people, hides complaints about the examiner from them, and audits answers", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const [examiner, otherExaminer, admin, candidate, outsider] = await Promise.all(
+      ["examiner", "examiner2", "admin", "candidate2", "candidate"].map((account) => login(account)));
+    const draft = await createDraft(examiner, { title: "Dispute routing exam", totalMarks: 2, settings: { integrityMode: "standard" } });
+    const imported = await request(draft.imports, { cookie: examiner, method: "POST", data: { format: "json", commit: true,
+      content: JSON.stringify([{ text: "Name a noble gas.", topic: "Chemistry", type: "written", marks: 2, difficulty: 1 }]) } });
+    expect(imported.status, JSON.stringify(imported)).toBe(200);
+    const { examId } = await activate(examiner, draft); // enrolls candidate2 only
+    const file = (cookie: string, data: object) => request("/api/disputes", { cookie, method: "POST", data });
+    const grading = { examId, category: "grading", subject: "Marking query on Q1", body: "I believe my answer deserved full marks." };
+    const conduct = { examId, category: "conduct", subject: "Concern about invigilation", body: "The examiner was dismissive during the exam.", aboutExaminer: true };
+
+    // Filing: candidates only, only for exams they are enrolled in, and the body is validated.
+    expectCode(await file(outsider, grading), 403, "FORBIDDEN");
+    expectCode(await file(examiner, grading), 403, "FORBIDDEN");
+    expectCode(await file(candidate, { ...grading, body: "Too short" }), 400, "VALIDATION_ERROR");
+    const gradingDispute = await file(candidate, grading);
+    expect(gradingDispute).toMatchObject({ status: 201, data: { status: "open", aboutExaminer: false } });
+    const conductDispute = await file(candidate, conduct);
+    expect(conductDispute).toMatchObject({ status: 201, data: { aboutExaminer: true } });
+    const gradingId = gradingDispute.data.id as string;
+    const conductId = conductDispute.data.id as string;
+
+    // Visibility: a complaint about the examiner reaches administrators only.
+    const seen = async (cookie: string) => ((await request("/api/disputes", { cookie })).data as Array<{ id: string }>)
+      .map(({ id }) => id).filter((id) => id === gradingId || id === conductId).sort();
+    expect(await seen(candidate)).toEqual([gradingId, conductId].sort());
+    expect(await seen(admin)).toEqual([gradingId, conductId].sort());
+    expect(await seen(examiner)).toEqual([gradingId]);
+    expect(await seen(otherExaminer)).toEqual([]);
+    expect(await seen(outsider)).toEqual([]);
+
+    const titles = async (userId: string, text: string) => (await engine!.query<{ title: string }>(
+      "select title from notifications where user_id = $1 and (title like $2 or body like $2) order by created_at", [userId, `%${text}%`])).rows.map(({ title }) => title);
+    expect(await titles(identities.examiner, "Marking query on Q1")).toEqual(["New dispute: Marking query on Q1"]);
+    expect(await titles(identities.examiner, "Concern about invigilation")).toEqual([]);
+    expect(await titles(identities.admin, "Concern about invigilation")).toEqual(["New dispute: Concern about invigilation"]);
+
+    // Answering: the exam's examiner (not about them) or an admin; everyone else gets a 404, not a hint it exists.
+    const answer = (cookie: string, id: string, data: object) => request("/api/disputes/" + id, { cookie, method: "PATCH", data });
+    const resolve = { status: "resolved", response: "Regraded Q1 after review; your score is updated." };
+    expectCode(await answer(examiner, conductId, resolve), 404, "DISPUTE_NOT_FOUND");
+    expectCode(await answer(otherExaminer, gradingId, resolve), 404, "DISPUTE_NOT_FOUND");
+    expectCode(await answer(candidate, gradingId, resolve), 403, "FORBIDDEN");
+    expectCode(await answer(examiner, gradingId, { status: "open", response: "Reopening." }), 400, "VALIDATION_ERROR");
+    expect(await answer(examiner, gradingId, resolve)).toMatchObject({ status: 200, data: { status: "resolved", response: resolve.response, handledBy: identities.examiner } });
+    expect(await answer(admin, conductId, { status: "rejected", response: "Reviewed the recording; no misconduct found." }))
+      .toMatchObject({ status: 200, data: { status: "rejected" } });
+
+    // The candidate hears back, and administrators learn how the examiner handled it.
+    expect(await titles(identities.candidate2, "Regraded Q1")).toEqual(["Your dispute is resolved"]);
+    expect(await titles(identities.admin, "Marking query on Q1")).toEqual(expect.arrayContaining(["Examiner resolved a dispute"]));
+    const mine = (await request("/api/disputes", { cookie: candidate })).data as Array<{ id: string; status: string; response: string }>;
+    expect(mine.find(({ id }) => id === gradingId)).toMatchObject({ status: "resolved", response: resolve.response });
+
+    expect((await request("/api/audit", { cookie: admin })).data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: "dispute_filed", entityId: conductId }),
+      expect.objectContaining({ action: "dispute_resolved", entityId: gradingId, reason: resolve.response }),
+      expect.objectContaining({ action: "dispute_rejected", entityId: conductId }),
+    ]));
   }, 90_000);
 
   it("enforces strict re-attempt approval and replaces the paper after cooldown", async ({ onTestFailed }) => {
