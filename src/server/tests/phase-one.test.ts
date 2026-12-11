@@ -1012,6 +1012,11 @@ describe("SecureExam HTTP API", () => {
     const stored = await engine!.query<{ events: number; frames: number }>(`select count(distinct e.id)::int as events, count(s.*)::int as frames
       from events e left join snapshots s on s.event_id = e.id where e.attempt_id = $1 and e.type = 'camera_multiple_faces'`, [run.data.id]);
     expect(stored.rows[0]).toEqual({ events: 1, frames: 3 });
+    const frames = (await request(camera.exam + "/monitor", { cookie: examiner })).data.frames as Array<{ id: string; seq: number }>;
+    expect(frames.map(({ seq }) => seq)).toEqual([1, 2, 3]);
+    expect(await request("/api/incidents/frames/" + frames[0].id, { cookie: examiner })).toMatchObject({ status: 200, data: jpeg });
+    expectCode(await request("/api/incidents/frames/" + frames[0].id, { cookie: await login("examiner2") }), 404, "FRAME_NOT_FOUND");
+    expectCode(await request("/api/incidents/frames/" + frames[0].id, { cookie: candidate }), 403, "FORBIDDEN");
   }, 90_000);
 
   it("imports user accounts from CSV: preview first, then commit, with per-row errors (admin only)", async ({ onTestFailed }) => {
@@ -1059,4 +1064,127 @@ describe("SecureExam HTTP API", () => {
     const big = ["name,email,password,role", ...Array.from({ length: 101 }, (_, i) => `User ${i},bulk${i}@example.test,import-password-x,candidate`)].join("\n");
     expectCode(await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv: big } }), 400, "IMPORT_LIMIT");
   });
+
+  it("keeps the heartbeat on one session, logs connection gaps, caps time credit by them and closes the attempt after the deadline", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const examiner = await login("examiner");
+    const otherExaminer = await login("examiner2");
+    const candidate = await login("candidate2");
+    const stranger = await login("candidate");
+    const draft = await createDraft(examiner, { title: "Heartbeat", totalMarks: 1, settings: { integrityMode: "standard" } });
+    expect((await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "8 / 2", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "6", isCorrect: false }] } })).status).toBe(201);
+    const started = await (await activate(examiner, draft)).start(candidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const attemptId: string = started.data.id;
+    const a = "/api/attempts/" + attemptId;
+    const sessionId: string = started.data.sessionId;
+    const beat = (cookie = candidate, token = sessionId) => request(a + "/heartbeat", { cookie, method: "POST", data: { sessionId: token } });
+    const tile = async () => (await request(draft.exam + "/monitor", { cookie: examiner })).data;
+    const credit = (cookie: string, seconds: number) => request(a + "/time-credit", { cookie, method: "POST", data: { seconds } });
+    const deadline = async () => new Date((await engine!.query<{ at: string }>("select deadline_at as at from attempts where id = $1", [attemptId])).rows[0].at).getTime();
+
+    // Only the owner, and only from the window that holds the session.
+    expectCode(await beat(stranger), 403, "FORBIDDEN");
+    expectCode(await beat(candidate, crypto.randomUUID()), 409, "SESSION_SUPERSEDED");
+    expect(await beat()).toMatchObject({ status: 200, data: { id: attemptId, status: "in_progress", sessionId } });
+    expect((await engine!.query("select 1 from heartbeat_gaps where attempt_id = $1", [attemptId])).rows).toHaveLength(0);
+
+    // Silence past 45 s shows the candidate offline; the next heartbeat logs the gap and brings them back online.
+    await engine!.query("update attempts set last_heartbeat_at = now() - interval '60 seconds' where id = $1", [attemptId]);
+    let live = await tile();
+    expect(live.candidates[0]).toMatchObject({ connection: "offline", gapSeconds: 0 });
+    expect(live.summary).toMatchObject({ offline: 1, needsAttention: 1 });
+    expect((await beat()).status).toBe(200);
+    live = await tile();
+    expect(live.candidates[0].connection).toBe("online");
+    expect(live.candidates[0].gapSeconds).toBeGreaterThanOrEqual(59);
+    expect(live.gaps).toEqual([expect.objectContaining({ attemptId })]);
+
+    // Time credit is the exam's examiner's call, and never more than the logged gaps.
+    expectCode(await credit(otherExaminer, 10), 403, "FORBIDDEN");
+    expectCode(await credit(candidate, 10), 403, "FORBIDDEN");
+    expectCode(await credit(examiner, 600), 400, "TIME_CREDIT_LIMIT");
+    const before = await deadline();
+    expect(await credit(examiner, 30)).toMatchObject({ status: 200, data: { timeCreditSec: 30 } });
+    expect(await deadline() - before).toBe(30_000);
+    expectCode(await credit(examiner, 45), 400, "TIME_CREDIT_LIMIT"); // about 30 s of the gap is left
+    expect((await tile()).candidates[0].timeCreditSec).toBe(30);
+    const audit = await request("/api/audit", { cookie: await login("admin") });
+    expect(audit.data).toEqual(expect.arrayContaining([expect.objectContaining({ action: "time_credit_granted", entityId: attemptId })]));
+
+    // Past the deadline a save grace of 5 s applies; after it the server closes the attempt on its own.
+    await engine!.query("update attempts set deadline_at = now() - interval '2 seconds' where id = $1", [attemptId]);
+    expect(await beat()).toMatchObject({ status: 200, data: { status: "in_progress" } });
+    await engine!.query("update attempts set deadline_at = now() - interval '10 seconds' where id = $1", [attemptId]);
+    expect(await beat()).toMatchObject({ status: 200, data: { status: "auto_submitted", submittedAt: expect.any(String) } });
+    expectCode(await credit(examiner, 5), 409, "ATTEMPT_CLOSED");
+    expect((await tile()).summary).toMatchObject({ inProgress: 0, submitted: 1 });
+  }, 90_000);
+
+  it("shows the monitor only to the exam's examiner or an admin, with review pauses, locked keys, open-limit raises and camera exceptions", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const examiner = await login("examiner");
+    const otherExaminer = await login("examiner2");
+    const admin = await login("admin");
+    const candidate = await login("candidate2");
+    const draft = await createDraft(examiner, { title: "Monitor rules", totalMarks: 6, settings: { integrityMode: "review", openLimit: 2 } });
+    for (let n = 1; n <= 6; n++) {
+      expect((await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text: `${n} x 1`, topic: "Arithmetic", difficulty: 1, marks: 1,
+        options: [{ id: "a", text: String(n), isCorrect: true }, { id: "b", text: "0", isCorrect: false }] } })).status).toBe(201);
+    }
+    const fixture = await activate(examiner, draft);
+    const started = await fixture.start(candidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const a = "/api/attempts/" + started.data.id;
+    const sessionId: string = started.data.sessionId;
+    const monitor = (cookie = examiner) => request(draft.exam + "/monitor", { cookie });
+
+    expectCode(await monitor(otherExaminer), 403, "FORBIDDEN");
+    expectCode(await monitor(candidate), 403, "FORBIDDEN");
+    expect(await monitor(admin)).toMatchObject({ status: 200, data: { exam: { id: draft.examId, integrityMode: "review" }, summary: { enrolled: 1, inProgress: 1 } } });
+    const live = await monitor();
+    expect(live.data.candidates[0]).toMatchObject({ candidateId: identities.candidate2, openLimit: 2, inReviewPause: false, keyLocked: false });
+    expect(JSON.stringify(live.data)).not.toMatch(/isCorrect|answerKey|passwordHash/);
+
+    // Raising the open-question limit: only upwards, for one candidate or for everyone, and the candidate sees it.
+    const raise = (data: object, cookie = examiner) => request(a + "/open-limit", { cookie, method: "POST", data });
+    expectCode(await raise({ openLimit: 4 }, otherExaminer), 403, "FORBIDDEN");
+    expectCode(await raise({ openLimit: 2 }), 400, "LIMIT_NOT_RAISED");
+    expect(await raise({ openLimit: 4 })).toMatchObject({ status: 200, data: { openLimit: 4 } });
+    expect((await request(a, { cookie: candidate })).data.openLimit).toBe(4);
+    expect((await monitor()).data.candidates[0].openLimit).toBe(4);
+    expect(await raise({ openLimit: null, all: true })).toMatchObject({ status: 200, data: { openLimit: null } });
+    expect((await request(a, { cookie: candidate })).data.openLimit).toBeNull();
+    expect((await monitor()).data.candidates[0].openLimit).toBeNull();
+
+    // A review pause and a locked key both put the tile in "needs attention".
+    await request(a + "/events", { cookie: candidate, method: "POST", data: { sessionId, type: "visibility_hidden" } });
+    await engine!.query("update attempts set pending_integrity_at = now() - interval '21 seconds' where id = $1", [started.data.id]);
+    expect((await request(a + "/violation", { cookie: candidate, method: "POST", data: { sessionId } })).data.reviewUntil).toEqual(expect.any(String));
+    await engine!.query(`update activation_keys set status = 'locked'
+      where id = (select id from activation_keys where enrollment_id = $1 order by issued_at desc limit 1)`, [fixture.enrollmentId]);
+    let tile = (await monitor()).data;
+    expect(tile.candidates[0]).toMatchObject({ inReviewPause: true, keyLocked: true, incidents: { review: 1, unreviewed: 1 } });
+    expect(tile.keyAlerts).toEqual([expect.objectContaining({ enrollmentId: fixture.enrollmentId })]);
+    expect(tile.summary.needsAttention).toBe(1);
+
+    // Camera exceptions need the exam's examiner and a reason, and are audited.
+    const exception = (cookie: string, data: object) => request(draft.exam + "/camera-exception", { cookie, method: "POST", data });
+    expectCode(await exception(otherExaminer, { enrollmentId: fixture.enrollmentId, enabled: true, reason: "Broken webcam." }), 403, "FORBIDDEN");
+    expect((await exception(examiner, { enrollmentId: fixture.enrollmentId, enabled: true, reason: "" })).status).toBe(400);
+    expectCode(await exception(examiner, { enrollmentId: crypto.randomUUID(), enabled: true, reason: "Broken webcam." }), 404, "ENROLLMENT_NOT_FOUND");
+    expect(await exception(examiner, { enrollmentId: fixture.enrollmentId, enabled: true, reason: "Broken webcam." }))
+      .toMatchObject({ status: 200, data: { id: fixture.enrollmentId, enabled: true } });
+    const stored = await engine!.query<{ exception: boolean }>("select camera_exception as exception from enrollments where id = $1", [fixture.enrollmentId]);
+    expect(stored.rows[0].exception).toBe(true);
+    expect((await request("/api/audit", { cookie: admin })).data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: "camera_exception_updated", entityId: fixture.enrollmentId, reason: "Broken webcam." })]));
+
+    // Opening the monitor also closes attempts whose deadline and save grace have passed, even if the candidate went quiet.
+    await engine!.query("update attempts set deadline_at = now() - interval '3 minutes', last_heartbeat_at = now() - interval '3 minutes' where id = $1", [started.data.id]);
+    tile = (await monitor()).data;
+    expect(tile.candidates[0]).toMatchObject({ status: "auto_submitted", connection: "inactive", timeLeftSec: null });
+    expect(tile.summary).toMatchObject({ inProgress: 0, submitted: 1 });
+  }, 90_000);
 });
