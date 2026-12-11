@@ -6,6 +6,7 @@ import { account, accountPatch, workspacePrefs, type userQuery } from "@/lib/con
 import { accountOrigin, readOrgSettings, temporaryPassword } from "./accounts";
 import { database, type Tx } from "./database";
 import { fail } from "./errors";
+import { clearAccount } from "./login-throttle";
 
 const profile = { id: users.id, name: users.name, email: users.email, role: users.role, active: users.active,
   isExternal: users.isExternal, section: users.classSection, createdAt: users.createdAt };
@@ -108,10 +109,13 @@ export async function searchAccounts({ role, q, page }: z.infer<typeof userQuery
 export async function resetPassword(actorId: string, id: string) {
   const password = temporaryPassword();
   const passwordHash = await hash(password, 12);
-  return database().transaction(async (tx) => {
+  const result = await database().transaction(async (tx) => {
     const [row] = await tx.update(users).set({ passwordHash }).where(eq(users.id, id)).returning({ id: users.id, email: users.email });
     if (!row) fail(404, "USER_NOT_FOUND", "Account not found.");
     await audit(tx, actorId, "password_reset", "user", id);
     return { ...row, temporaryPassword: password };
   });
+  // A reset also lifts any sign-in lockout on the account, so the temporary password works straight away.
+  await clearAccount(result.email);
+  return result;
 }

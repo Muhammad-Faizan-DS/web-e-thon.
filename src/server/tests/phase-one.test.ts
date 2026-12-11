@@ -144,6 +144,41 @@ async function activate(examiner: string, { exam, examId }: Awaited<ReturnType<t
 }
 
 describe("SecureExam HTTP API", () => {
+  it("locks sign-in after repeated failures, lifts it on admin reset, and sends security headers", async ({ onTestFailed }) => {
+    onTestFailed(() => console.error(logs));
+    await engine!.query("insert into users (name, email, password_hash, role) values ($1, $2, $3, 'candidate')",
+      ["Locked candidate", "locked@example.test", await hash(password, 4)]);
+    const signIn = (pass: string) => fetch(`${base}/api/auth/login`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "Locked@Example.test", password: pass }),
+    });
+    for (let i = 0; i < 10; i++) expect((await signIn("wrong-" + i)).status).toBe(401);
+    // Locked now: even the right password is refused, with a wait time.
+    const locked = await signIn(password);
+    expect(locked.status).toBe(429);
+    expect(Number(locked.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await locked.json()).error.code).toBe("TOO_MANY_ATTEMPTS");
+    // The Auth.js callback path is refused too.
+    const csrf = await fetch(`${base}/api/auth/csrf`);
+    const callback = await fetch(`${base}/api/auth/callback/credentials`, {
+      method: "POST", redirect: "manual", headers: { cookie: cookies(csrf), "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ csrfToken: (await csrf.json()).csrfToken, email: "locked@example.test", password }),
+    });
+    expect(cookies(callback)).not.toMatch(/authjs\.session-token=/);
+    // Other accounts are unaffected; an admin reset lifts the lock.
+    const admin = await login("admin");
+    const [{ id }] = (await engine!.query<{ id: string }>("select id from users where email = 'locked@example.test'")).rows;
+    const reset = await request(`/api/admin/users/${id}/reset-password`, { cookie: admin, method: "POST" });
+    const fresh = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "locked@example.test", password: reset.data.temporaryPassword }) });
+    expect(fresh.status).toBe(200);
+
+    const page = await fetch(`${base}/login`);
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(page.headers.get("permissions-policy")).toContain("camera=(self)");
+    expect(page.headers.get("x-powered-by")).toBeNull();
+  });
+
   it("enforces ownership, key lockout, deadline, question release, saves and exactly-once submit", async ({ onTestFailed }) => {
     onTestFailed(() => { console.error(logs); });
     expectCode(await request("/api/exams"), 401, "UNAUTHENTICATED");
