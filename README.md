@@ -422,9 +422,10 @@ Fairmark deploys as **one Vercel project** with a **Neon** database.
    DATABASE_URL=<neon url> SEED_PASSWORD=<demo password> AUTH_SECRET=<same secret as Vercel> pnpm db:seed
    ```
 2. **Environment** — in Vercel, set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET`; optionally `AUTH_URL`, `SHOW_DEMO_ACCOUNTS=1` and `DEMO_PASSWORD`.
-3. **Deploy** from `main`. `vercel.json` schedules `/api/cron/finalize` daily; attempts are also finalized on every read, so nothing depends on it.
-4. **Health check** — `/api/health` returns `200 {"status":"ok"}` only when the database answers, all migrations are applied and the required settings exist.
-5. **Smoke test** — checks health, sign-in, role isolation, the live monitor, the publish checklist, keys, analytics and a tampered verification code, and exits non-zero on any failure:
+3. **Preview databases** — previews never use the production database. The Neon integration (Storage → your database → Projects → *Update Project Connection*) has *Create Database Branch For Deployment: Preview* on, so every preview deployment gets its own copy of the database. During a preview build, `scripts/preview-migrate.mjs` applies `db/migrations` to that copy. If `PRODUCTION_DB_ENDPOINT` (the production Neon endpoint id, set for Preview only) matches the preview's database, the build fails instead. **Production is never migrated automatically:** run `pnpm db:migrate` against it before merging a PR that adds a migration.
+4. **Deploy** from `main`. `vercel.json` schedules `/api/cron/finalize` daily; attempts are also finalized on every read, so nothing depends on it.
+5. **Health check** — `/api/health` returns `200 {"status":"ok"}` only when the database answers, all migrations are applied and the required settings exist.
+6. **Smoke test** — checks health, sign-in, role isolation, the live monitor, the publish checklist, keys, analytics and a tampered verification code, and exits non-zero on any failure:
    ```bash
    SMOKE_PASSWORD=<demo password> SMOKE_EXAMINER=examiner@example.test SMOKE_CANDIDATE=candidate@example.test pnpm smoke https://<your-app>.vercel.app
    ```

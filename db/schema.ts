@@ -301,3 +301,14 @@ export const disputes = pgTable("disputes", {
   createdAt: time("created_at").notNull().defaultNow(),
   updatedAt: time("updated_at").notNull().defaultNow(),
 }, (t) => [index("disputes_candidate_idx").on(t.candidateId), index("disputes_exam_idx").on(t.examId), index("disputes_handler_idx").on(t.handledBy)]);
+
+/**
+ * Failed sign-in counters (BR-01 hardening). `key` is a SHA-256 of "email:<address>" or "ip:<address>",
+ * so raw addresses are never stored. Rows reset when their window passes and are pruned by the daily sweep.
+ */
+export const loginThrottle = pgTable("login_throttle", {
+  key: text("key").primaryKey(),
+  failures: integer("failures").notNull().default(0),
+  windowStartedAt: time("window_started_at").notNull().defaultNow(),
+  lockedUntil: time("locked_until"),
+});

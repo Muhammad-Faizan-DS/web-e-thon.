@@ -7,6 +7,7 @@ import { users } from "../../db/schema";
 import { id, type Role } from "@/lib/contracts/core";
 import { database } from "./database";
 import { fail } from "./errors";
+import { clearAccount, clientIp, lockedFor, recordFailure, throttleKeys } from "./login-throttle";
 
 const credentials = z.object({
   email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
@@ -27,13 +28,20 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
   providers: [Credentials({
     credentials: { email: { type: "email" }, password: { type: "password" } },
-    async authorize(raw) {
+    async authorize(raw, request) {
       const parsed = credentials.safeParse(raw);
       if (!parsed.success) return null;
       const { email, password } = parsed.data;
+      // Brute-force guard: a locked account or IP is refused before the password is even checked.
+      const keys = throttleKeys(email, clientIp(request.headers));
+      if (await lockedFor(keys)) return null;
       const [user] = await database().select().from(users).where(sql`lower(${users.email}) = ${email}`);
       const valid = await compare(password, user?.passwordHash ?? dummyHash);
-      if (!valid || !user?.active) return null;
+      if (!valid || !user?.active) {
+        await recordFailure(keys);
+        return null;
+      }
+      await clearAccount(email);
       return { id: user.id, name: user.name, email: user.email };
     },
   })],
