@@ -1187,4 +1187,113 @@ describe("SecureExam HTTP API", () => {
     expect(tile.candidates[0]).toMatchObject({ status: "auto_submitted", connection: "inactive", timeLeftSec: null });
     expect(tile.summary).toMatchObject({ inProgress: 0, submitted: 1 });
   }, 90_000);
+
+  it("publishes results only after the window closes, then gives exact analytics, item stats, collusion flags and exports to the owner", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const admin = await login("admin");
+    const examiner = await login("examiner");
+    const otherExaminer = await login("examiner2");
+    await request("/api/admin/org-settings", { cookie: admin, method: "PUT",
+      data: { name: "Test Institute", allowedDomains: ["example.test"], allowExternalInvites: true } });
+    // Six candidates; the last name starts with "=" to check spreadsheet formula escaping in the grade export.
+    const names = ["Cohort 1", "Cohort 2", "Cohort 3", "Cohort 4", "Cohort 5", "=HYPERLINK(1)"];
+    const csv = ["name,email,password,role", ...names.map((name, i) => `${name},cohort${i + 1}@example.test,${password},candidate`)].join("\n");
+    expect((await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv, commit: true } })).data).toMatchObject({ imported: 6 });
+    const people = (await engine!.query<{ id: string; email: string }>("select id, email from users where email like 'cohort%' order by email")).rows;
+
+    const questions = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"];
+    const draft = await createDraft(examiner, { title: "Cohort results", totalMarks: 6,
+      settings: { integrityMode: "standard", sequentialReveal: false, openLimit: null } });
+    for (const text of questions) {
+      expect((await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text, topic: "Logic", difficulty: 2, marks: 1,
+        options: [{ id: "a", text: "right", isCorrect: true }, { id: "b", text: "wrong one", isCorrect: false }, { id: "c", text: "wrong two", isCorrect: false }] } })).status).toBe(201);
+    }
+    expect((await request(draft.exam + "/publish", { cookie: examiner, method: "POST" })).status).toBe(200);
+    const enrolled = await request(draft.exam + "/enrollments", { cookie: examiner, method: "POST", data: { candidates: people.map(({ id }) => ({ candidateId: id })) } });
+    expect(enrolled.status).toBe(200);
+
+    // Planned answers per question Q1..Q6 ("" = skipped). Scores: 6, 5, 4, 0, 0, 0.
+    // Cohort 4 and 5 share the same wrong answer on every question; Cohort 6 answers nothing.
+    const plan = ["aaaaaa", "aaaaab", "aaaabb", "cccccc", "cccccc", ""];
+    const cookies: string[] = [];
+    for (const [i, person] of people.entries()) {
+      const cookie = await login(`cohort${i + 1}`);
+      cookies.push(cookie);
+      const key = enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === person.id).key;
+      const run = await request(draft.exam + "/attempts", { cookie, method: "POST", data: { deviceCheck: true, key } });
+      expect(run.status, JSON.stringify(run)).toBe(201);
+      const a = "/api/attempts/" + run.data.id;
+      const sessionId: string = run.data.sessionId;
+      const answers = [];
+      for (let position = 1; position <= questions.length; position++) {
+        const shown = await request(`${a}/questions/${position}`, { cookie, headers: { "x-exam-session-id": sessionId } });
+        expect(shown.status).toBe(200);
+        const choice = plan[i][questions.indexOf(shown.data.text)];
+        if (choice) answers.push({ qid: shown.data.id, seq: 1, response: choice });
+      }
+      if (answers.length) expect((await request(a + "/answers", { cookie, method: "PUT", data: { sessionId, answers } })).status).toBe(200);
+      expect((await request(a + "/submit", { cookie, method: "POST", data: { sessionId } })).status).toBe(200);
+    }
+
+    // Nothing is visible or exportable until results are published, and they cannot be published while the window is open.
+    const summary = (cookie = examiner) => request(draft.exam + "/analytics", { cookie });
+    expect(await summary()).toMatchObject({ status: 200, data: { published: false, count: 0, mean: null, median: null } });
+    expectCode(await request(draft.exam + "/analytics/export/moodle.csv", { cookie: examiner }), 409, "RESULTS_UNPUBLISHED");
+    expect((await request("/api/candidate/results", { cookie: cookies[0] })).data.map(({ examId }: { examId: string }) => examId)).not.toContain(draft.examId);
+    const publish = (cookie = examiner) => request(draft.exam + "/results/publish", { cookie, method: "POST" });
+    expectCode(await publish(), 409, "EXAM_WINDOW_OPEN");
+    await engine!.query("update exams set ends_at = now() - interval '1 second' where id = $1", [draft.examId]);
+    expectCode(await publish(otherExaminer), 403, "FORBIDDEN");
+    expect(await publish()).toMatchObject({ status: 200, data: { published: true, graded: 6 } });
+    expect(await publish()).toMatchObject({ status: 200, data: { published: true } }); // publishing twice is harmless
+
+    // Summary: scores 6, 5, 4, 0, 0, 0 out of 6.
+    const stats = (await summary()).data;
+    expect(stats).toMatchObject({ title: "Cohort results", published: true, totalMarks: 6, count: 6,
+      mean: 2.5, median: 2, min: 0, max: 6, passMark: 3, passRate: 0.5 });
+    expect(stats.distribution.map(({ count }: { count: number }) => count)).toEqual([3, 0, 0, 0, 0, 0, 1, 0, 1, 1]);
+
+    // Item statistics per question.
+    const items = (await request(draft.exam + "/analytics/items", { cookie: examiner })).data as Array<{ text: string; observations: number;
+      facility: number; discrimination: number; skipped: number; mostChosenWrong: string | null; flags: string[] }>;
+    const item = (text: string) => items.find((row) => row.text === text)!;
+    expect(items).toHaveLength(6);
+    expect(item("Q1")).toMatchObject({ observations: 6, facility: 0.5, skipped: 0.17, mostChosenWrong: "wrong two", flags: [] });
+    expect(item("Q1").discrimination).toBeGreaterThan(0.8); // the strong candidates got it right
+    expect(item("Q6")).toMatchObject({ facility: 0.17, flags: ["Very hard"] });
+    expect(JSON.stringify(items)).not.toMatch(/isCorrect|"key"/);
+
+    // Only the pair with identical wrong answers on every question is flagged, as a prompt for review, never a score.
+    const pairs = (await request(draft.exam + "/analytics/collusion", { cookie: examiner })).data;
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]).toMatchObject({ matchingWrongAnswers: 6, questionsCompared: 6, label: "Possible answer sharing — review" });
+    expect([...pairs[0].candidates].sort()).toEqual(["Cohort 4", "Cohort 5"]);
+    expect(await request(draft.exam + "/analytics/fairness", { cookie: examiner })).toMatchObject({ data: { simulations: 500, basis: expect.stringContaining("Observed") } });
+
+    // Candidates see only their own published result, without answer keys, and are told it is ready.
+    const mine = (await request("/api/candidate/results", { cookie: cookies[1] })).data.filter(({ examId }: { examId: string }) => examId === draft.examId);
+    expect(mine).toEqual([expect.objectContaining({ score: 5, percentage: 83.3, totalMarks: 6 })]);
+    expect(mine[0].questions.map(({ awarded }: { awarded: number }) => awarded).sort()).toEqual([0, 1, 1, 1, 1, 1]);
+    expect(JSON.stringify(mine)).not.toMatch(/isCorrect|"key"|answerKey/);
+    expect((await request("/api/candidate/results", { cookie: cookies[5] })).data.find(({ examId }: { examId: string }) => examId === draft.examId))
+      .toMatchObject({ score: 0, percentage: 0 });
+    const notices = await engine!.query("select 1 from notifications where user_id = $1 and title = $2", [people[0].id, "Results published · Cohort results"]);
+    expect(notices.rows).toHaveLength(1);
+
+    // Exports: a Moodle grade CSV with formulas neutralised, and a summary PDF.
+    const exported = await fetch(base + draft.exam + "/analytics/export/moodle.csv", { headers: { cookie: examiner } });
+    expect(exported.status).toBe(200);
+    const lines = (await exported.text()).trim().split(/\r?\n/);
+    expect(lines[0]).toBe("Email,Full name,Grade");
+    expect(lines.slice(1).sort()).toEqual(["cohort1@example.test,Cohort 1,6", "cohort2@example.test,Cohort 2,5", "cohort3@example.test,Cohort 3,4",
+      "cohort4@example.test,Cohort 4,0", "cohort5@example.test,Cohort 5,0", "cohort6@example.test,\"'=HYPERLINK(1)\",0"]); // the leading ' stops spreadsheets running it as a formula
+    const pdf = await fetch(base + draft.exam + "/report/pdf", { headers: { cookie: examiner } });
+    expect(pdf.status).toBe(200);
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF");
+
+    // Every analytics view and export belongs to the exam's own examiner only.
+    for (const path of ["/analytics", "/analytics/items", "/analytics/collusion", "/collusion", "/analytics/fairness", "/analytics/export/moodle.csv", "/report/pdf"]) {
+      for (const cookie of [otherExaminer, admin, cookies[0]]) expectCode(await request(draft.exam + path, { cookie }), 403, "FORBIDDEN");
+    }
+  }, 120_000);
 });
