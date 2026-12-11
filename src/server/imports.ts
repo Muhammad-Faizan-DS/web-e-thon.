@@ -145,7 +145,8 @@ function pastedQuestions(source: string): Row[] {
   const blocks = numbered.test(text)
     ? text.split(/\n(?=\s*(?:Q(?:uestion)?\s*)?\d+[.):]\s+)/i)
     : text.split(/\n[ \t]*\n(?=\S)/);
-  return blocks.map((block) => {
+  // A blank line before a number makes the split leave an empty block behind; skip it so row numbers stay right.
+  return blocks.filter((block) => block.trim()).map((block) => {
     const stem: string[] = [];
     const options: Array<{ id: string; text: string }> = [];
     const fields: Row = { topic: "General", difficulty: 2, marks: 1 };
