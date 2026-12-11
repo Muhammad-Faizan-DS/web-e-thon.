@@ -1,0 +1,55 @@
+name: Delete preview database branch
+
+# When a pull request is closed or merged, delete the Neon database branch the Vercel ↔ Neon integration made for
+# its preview deployments ("preview/<git branch>"), so old copies never fill Neon's free branch limit.
+# Can also be run by hand: Actions → "Delete preview database branch" → Run workflow → enter the Git branch name.
+# Needs the repository secret NEON_API_KEY. Production ("main", the default branch) is never deleted.
+
+on:
+  # pull_request_target so the secret is available for every PR. Safe here: this workflow never checks out or runs
+  # the pull request's code, and the branch name only reaches the script through an environment variable.
+  pull_request_target:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      git_branch:
+        description: Git branch whose preview database branch should be deleted (e.g. my-feature)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  delete:
+    name: Delete Neon preview branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: crimson-truth-90048376 # fairmark-db (an identifier, not a secret)
+      GIT_BRANCH: ${{ github.event.pull_request.head.ref || inputs.git_branch }}
+    steps:
+      - name: Check the Neon API key is set
+        run: |
+          if [ -z "$NEON_API_KEY" ]; then
+            echo "::warning::Add the repository secret NEON_API_KEY to delete preview database branches automatically."
+            exit 0
+          fi
+          echo "HAS_KEY=1" >> "$GITHUB_ENV"
+
+      # The script comes from the default branch (pull_request_target checks out the base, never the PR).
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == '1'
+        with:
+          sparse-checkout: scripts/delete-preview-branch.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == '1'
+        with:
+          node-version: 22
+
+      - name: Delete the branch
+        if: env.HAS_KEY == '1'
+        run: node scripts/delete-preview-branch.mjs
