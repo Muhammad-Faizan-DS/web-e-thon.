@@ -138,7 +138,7 @@ async function activate(examiner: string, { exam, examId }: Awaited<ReturnType<t
   const enrollmentId = enrolled.data[0].id;
   const keys = await request(exam + "/keys", { cookie: examiner, method: "POST", data: { enrollmentIds: [enrollmentId] } });
   expect(keys.status).toBe(201);
-  return { exam, examId, enrollmentId, start: (candidate: string, key = keys.data[0].key) => request(exam + "/attempts", {
+  return { exam, examId, enrollmentId, key: keys.data[0].key as string, start: (candidate: string, key = keys.data[0].key) => request(exam + "/attempts", {
     cookie: candidate, method: "POST", data: { deviceCheck: true, key },
   }) };
 }
@@ -761,6 +761,8 @@ describe("SecureExam HTTP API", () => {
     const reset = await request(`/api/admin/users/${identities.candidate2}/reset-password`, { cookie: admin, method: "POST" });
     expect(reset.data.temporaryPassword).toEqual(expect.any(String));
     expectCode(await request(`/api/admin/users/${identities.candidate2}/reset-password`, { cookie: examiner, method: "POST" }), 403, "FORBIDDEN");
+    // Put the shared test password back so later tests can still sign in as candidate2.
+    await engine!.query("update users set password_hash = (select password_hash from users where id = $1) where id = $2", [identities.candidate, identities.candidate2]);
 
     const draft = await createDraft(examiner, { title: "Dispute exam", totalMarks: 1, settings: { integrityMode: "standard" } });
     await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "2 + 2", topic: "Arithmetic", difficulty: 1, marks: 1,
@@ -900,5 +902,161 @@ describe("SecureExam HTTP API", () => {
     expect(log.data).toEqual(expect.arrayContaining([expect.objectContaining({ action: "candidates_enrolled", entityId: draft.examId,
       after: expect.objectContaining({ enrollments: 1, sections: ["TEST 7A"] }) })]));
     expect((await request("/api/admin/users", { cookie: admin, method: "PATCH", data: { id: zara.id, section: "" } })).data).toMatchObject({ section: null });
+  });
+
+  it("holds a review-mode attempt after 20 s away, takes an explanation after the pause, and checks every signal", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const examiner = await login("examiner");
+    const candidate = await login("candidate2");
+    const draft = await createDraft(examiner, { title: "Review mode", totalMarks: 2, settings: { integrityMode: "review" } });
+    for (const text of ["1 + 1", "2 + 1"]) {
+      expect((await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text, topic: "Arithmetic", difficulty: 1, marks: 1,
+        options: [{ id: "a", text: "2", isCorrect: true }, { id: "b", text: "3", isCorrect: false }] } })).status).toBe(201);
+    }
+    const started = await (await activate(examiner, draft)).start(candidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const attemptId: string = started.data.id;
+    const a = "/api/attempts/" + attemptId;
+    const sessionId: string = started.data.sessionId;
+    const signal = (type: string, extra: object = {}) => request(a + "/events", { cookie: candidate, method: "POST", data: { sessionId, type, ...extra } });
+    const row = async () => (await engine!.query<{ pending: string | null; review: string | null }>(
+      "select pending_integrity_at as pending, review_until as review from attempts where id = $1", [attemptId])).rows[0];
+    const current = await request(a + "/questions/current", { cookie: candidate, headers: { "x-exam-session-id": sessionId } });
+    const qid: string = current.data.id;
+    let seq = 0;
+    const save = () => request(a + "/answers", { cookie: candidate, method: "PUT", data: { sessionId, answers: [{ qid, seq: ++seq, response: "a" }] } });
+    const explain = (explanation: string) => request(a + "/explanation", { cookie: candidate, method: "POST", data: { sessionId, explanation } });
+
+    // Signals are checked on the server: no naming a question that is not released yet, no camera signals or frames where they do not belong.
+    const hidden = await engine!.query<{ id: string }>("select question_id as id from attempt_questions where attempt_id = $1 and seen_at is null", [attemptId]);
+    expect(hidden.rows).toHaveLength(1);
+    expectCode(await signal("paste_blocked", { qid: hidden.rows[0].id }), 403, "QUESTION_UNAVAILABLE");
+    expectCode(await signal("camera_no_face"), 400, "INVALID_SIGNAL");
+    const frame = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x00, 0xff, 0xd9]).toString("base64");
+    expectCode(await signal("paste_blocked", { frames: [frame, frame, frame] }), 400, "INVALID_SIGNAL");
+    expect(await signal("paste_blocked", { qid, chars: 12 })).toMatchObject({ status: 200, data: { accepted: true } });
+
+    // Leaving starts the 20-second grace; coming back inside it clears the pending departure.
+    expectCode(await explain("I have nothing to explain yet."), 409, "NO_REVIEW_HOLD");
+    expect((await signal("window_blur")).status).toBe(200);
+    expect((await row()).pending).not.toBeNull();
+    expect((await signal("return")).status).toBe(200);
+    expect((await row()).pending).toBeNull();
+
+    // Signals within a minute fold into one incident for the examiner, and a departure raises it to review priority.
+    expect((await signal("fullscreen_exit")).status).toBe(200);
+    const incidents = await engine!.query<{ summary: string; priority: string }>("select summary, priority from incidents where attempt_id = $1", [attemptId]);
+    expect(incidents.rows).toHaveLength(1);
+    expect(incidents.rows[0].priority).toBe("review");
+    for (const label of ["paste blocked", "window blur", "return", "fullscreen exit"]) expect(incidents.rows[0].summary).toContain(label);
+
+    // Inside the grace nothing changes; after it the attempt pauses for an explanation instead of being voided.
+    await engine!.query("update attempts set pending_integrity_at = now() - interval '15 seconds' where id = $1", [attemptId]);
+    expect(await request(a + "/violation", { cookie: candidate, method: "POST", data: { sessionId } }))
+      .toMatchObject({ status: 200, data: { status: "in_progress", reviewUntil: null } });
+    await engine!.query("update attempts set pending_integrity_at = now() - interval '21 seconds' where id = $1", [attemptId]);
+    const held = await request(a + "/violation", { cookie: candidate, method: "POST", data: { sessionId } });
+    expect(held).toMatchObject({ status: 200, data: { status: "in_progress", integrityMode: "review", reviewUntil: expect.any(String) } });
+    expectCode(await save(), 409, "REVIEW_REQUIRED");
+    expect((await signal("return")).status).toBe(200);
+    expect((await row()).review).not.toBeNull(); // coming back does not lift a hold that has started
+    expectCode(await explain("I clicked outside by mistake."), 409, "REVIEW_WAIT");
+    expect((await explain("short")).status).toBe(400);
+
+    await engine!.query("update attempts set review_until = now() - interval '1 second' where id = $1", [attemptId]);
+    expect(await explain("I clicked outside the window by mistake.")).toMatchObject({ status: 200, data: { id: expect.any(String) } });
+    expect(await row()).toEqual({ pending: null, review: null });
+    const note = await engine!.query<{ detail: string }>("select meta->>'detail' as detail from events where attempt_id = $1 and type = 'candidate_explanation'", [attemptId]);
+    expect(note.rows).toEqual([{ detail: "I clicked outside the window by mistake." }]);
+    expect((await save()).status).toBe(200);
+    const status = await engine!.query<{ status: string; strikes: number }>(
+      "select a.status, e.strikes from attempts a join enrollments e on e.id = a.enrollment_id where a.id = $1", [attemptId]);
+    expect(status.rows[0]).toEqual({ status: "in_progress", strikes: 0 }); // review mode never voids or deducts by itself
+
+    // A flood of signals is refused rather than stored.
+    await engine!.query("insert into events (attempt_id, type, at) select $1, 'copy_blocked', now() from generate_series(1, 120)", [attemptId]);
+    expectCode(await signal("copy_blocked"), 429, "SIGNAL_RATE_LIMIT");
+  }, 90_000);
+
+  it("records but never pauses departures in standard mode, and checks camera frames and repeats", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const examiner = await login("examiner");
+    const candidate = await login("candidate2");
+    const standard = await createDraft(examiner, { title: "Standard mode", totalMarks: 1, settings: { integrityMode: "standard" } });
+    expect((await request(standard.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "5 - 1", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "6", isCorrect: false }] } })).status).toBe(201);
+    const started = await (await activate(examiner, standard)).start(candidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const a = "/api/attempts/" + started.data.id;
+    const sessionId: string = started.data.sessionId;
+    expect((await request(a + "/events", { cookie: candidate, method: "POST", data: { sessionId, type: "visibility_hidden" } })).status).toBe(200);
+    const after = await engine!.query<{ pending: string | null }>("select pending_integrity_at as pending from attempts where id = $1", [started.data.id]);
+    expect(after.rows[0].pending).toBeNull();
+    const incident = await engine!.query<{ priority: string }>("select priority from incidents where attempt_id = $1", [started.data.id]);
+    expect(incident.rows).toEqual([{ priority: "low" }]);
+    expect(await request(a + "/violation", { cookie: candidate, method: "POST", data: { sessionId } })).toMatchObject({ data: { status: "in_progress", reviewUntil: null } });
+
+    const camera = await createDraft(examiner, { title: "Camera frames", totalMarks: 1, settings: { integrityMode: "review", cameraCheck: true } });
+    expect((await request(camera.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "6 - 1", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "5", isCorrect: true }, { id: "b", text: "7", isCorrect: false }] } })).status).toBe(201);
+    const fixture = await activate(examiner, camera);
+    const run = await request(camera.exam + "/attempts", { cookie: candidate, method: "POST", data: { deviceCheck: true, cameraReady: true, key: fixture.key } });
+    expect(run.status, JSON.stringify(run)).toBe(201);
+    const send = (frames: string[]) => request("/api/attempts/" + run.data.id + "/events", { cookie: candidate, method: "POST",
+      data: { sessionId: run.data.sessionId, type: "camera_multiple_faces", frames } });
+    const notJpeg = "data:image/jpeg;base64," + Buffer.from("not a picture").toString("base64");
+    expectCode(await send([notJpeg, notJpeg, notJpeg]), 400, "INVALID_FRAME");
+    const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]).toString("base64");
+    expect(await send([jpeg, jpeg, jpeg])).toMatchObject({ status: 200, data: { accepted: true } });
+    expect(await send([jpeg, jpeg, jpeg])).toMatchObject({ status: 200, data: { accepted: false } }); // same camera signal within 20 s
+    const stored = await engine!.query<{ events: number; frames: number }>(`select count(distinct e.id)::int as events, count(s.*)::int as frames
+      from events e left join snapshots s on s.event_id = e.id where e.attempt_id = $1 and e.type = 'camera_multiple_faces'`, [run.data.id]);
+    expect(stored.rows[0]).toEqual({ events: 1, frames: 3 });
+  }, 90_000);
+
+  it("imports user accounts from CSV: preview first, then commit, with per-row errors (admin only)", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const admin = await login("admin");
+    const examiner = await login("examiner");
+    expect((await request("/api/admin/org-settings", { cookie: admin, method: "PUT",
+      data: { name: "Test Institute", allowedDomains: ["example.test"], allowExternalInvites: true } })).status).toBe(200);
+    const csv = [
+      "name,email,password,role,external",
+      "Ayesha Khan,Ayesha.Khan@example.test,import-password-1,candidate,",
+      "Bilal Ahmed,bilal.ahmed@example.test,import-password-2,examiner,no",
+      "Already Here,candidate@example.test,import-password-3,candidate,",
+      "Outside,someone@gmail.com,import-password-4,candidate,",
+      "Invited Guest,guest.import@gmail.com,import-password-5,candidate,yes",
+      "Short Password,short.pw@example.test,short,candidate,",
+      "Twice,ayesha.khan@example.test,import-password-6,candidate,",
+      "No Role,no.role@example.test,import-password-7,,",
+    ].join("\n");
+    const users = async () => (await engine!.query<{ email: string }>("select email from users where email like '%import%' or email like '%khan%' or email like '%ahmed%'")).rows;
+
+    expectCode(await request("/api/admin/users/import", { cookie: examiner, method: "POST", data: { csv } }), 403, "FORBIDDEN");
+    const preview = await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv } });
+    expect(preview, JSON.stringify(preview)).toMatchObject({ status: 200, data: { imported: 0 } });
+    expect(preview.data.valid.map(({ row, email }: { row: number; email: string }) => [row, email])).toEqual([
+      [1, "ayesha.khan@example.test"], [2, "bilal.ahmed@example.test"], [5, "guest.import@gmail.com"]]);
+    expect(JSON.stringify(preview.data.valid)).not.toContain("import-password");
+    expect(preview.data.errors.map(({ row }: { row: number }) => row)).toEqual([3, 4, 6, 7, 8]);
+    expect(preview.data.errors[0].message).toBe("Email already used.");
+    expect(preview.data.errors[3].message).toBe("Email already used.");
+    expect(await users()).toEqual([]); // a preview writes nothing
+
+    const committed = await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv, commit: true } });
+    expect(committed).toMatchObject({ status: 200, data: { imported: 3 } });
+    expect((await users()).map(({ email }) => email).sort()).toEqual(["ayesha.khan@example.test", "bilal.ahmed@example.test", "guest.import@gmail.com"]);
+    const again = await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv, commit: true } });
+    expect(again.data).toMatchObject({ imported: 0, valid: [] }); // re-running the same file creates no duplicates
+
+    const csrf = await fetch(`${base}/api/auth/csrf`);
+    const signIn = await fetch(`${base}/api/auth/callback/credentials`, { method: "POST", redirect: "manual",
+      headers: { cookie: cookies(csrf), "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ csrfToken: (await csrf.json()).csrfToken, email: "bilal.ahmed@example.test", password: "import-password-2" }) });
+    expect(cookies(signIn)).toMatch(/authjs.session-token=/);
+
+    const big = ["name,email,password,role", ...Array.from({ length: 101 }, (_, i) => `User ${i},bulk${i}@example.test,import-password-x,candidate`)].join("\n");
+    expectCode(await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv: big } }), 400, "IMPORT_LIMIT");
   });
 });
