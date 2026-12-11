@@ -1,0 +1,68 @@
+name: Run production migrations
+
+# Applies db/migrations to the production database from the browser:
+# Actions → "Run production migrations" → Run workflow → type "migrate" → Run.
+# Needs the repository secret PRODUCTION_DATABASE_URL (the Neon DATABASE_URL_UNPOOLED value for the main branch).
+# Run it BEFORE merging a pull request that adds a migration (README → Deployment).
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "migrate" to apply pending migrations to the PRODUCTION database'
+        required: true
+        type: string
+
+# Never two migration runs at once.
+concurrency:
+  group: production-migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    name: Migrate production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: inputs.confirm == 'migrate'
+    env:
+      DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+    steps:
+      - name: Check the database secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the repository secret PRODUCTION_DATABASE_URL first (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      # Migrations always come from the branch you run it on; run it from main unless you know why not.
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Show applied vs available migrations (before)
+        run: node scripts/migration-status.mjs
+
+      - name: Apply pending migrations
+        run: pnpm db:migrate
+
+      - name: Show applied vs available migrations (after)
+        run: node scripts/migration-status.mjs --require-current
+
+  refused:
+    name: Not confirmed
+    runs-on: ubuntu-latest
+    if: inputs.confirm != 'migrate'
+    steps:
+      - run: |
+          echo "::error::Nothing was changed. Type exactly: migrate"
+          exit 1
