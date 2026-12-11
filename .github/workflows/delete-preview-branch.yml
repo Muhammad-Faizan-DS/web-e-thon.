@@ -6,9 +6,10 @@ name: Delete preview database branch
 # Needs the repository secret NEON_API_KEY. Production ("main", the default branch) is never deleted.
 
 on:
-  # pull_request_target so the secret is available for every PR. Safe here: this workflow never checks out or runs
-  # the pull request's code, and the branch name only reaches the script through an environment variable.
-  pull_request_target:
+  # Plain pull_request: GitHub restricts pull_request_target on public repositories. Secrets are available for PRs
+  # from branches in this repository (forks get none, so the job just skips). The script always comes from the
+  # default branch, never from the pull request, and the branch name only reaches it through an environment variable.
+  pull_request:
     types: [closed]
   workflow_dispatch:
     inputs:
@@ -38,10 +39,12 @@ jobs:
           fi
           echo "HAS_KEY=1" >> "$GITHUB_ENV"
 
-      # The script comes from the default branch (pull_request_target checks out the base, never the PR).
+      # Run the default branch's copy of the script, never code from the pull request.
       - uses: actions/checkout@v4
         if: env.HAS_KEY == '1'
         with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
           sparse-checkout: scripts/delete-preview-branch.mjs
           sparse-checkout-cone-mode: false
 
