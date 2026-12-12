@@ -1806,4 +1806,18 @@ describe("SecureExam HTTP API", () => {
     const actions = log.filter(({ entityId }) => entityId === draft.examId).map(({ action }) => action);
     for (const action of ["section_created", "section_updated", "section_deleted"]) expect(actions).toContain(action);
   }, 90_000);
+
+  it("admin test exams: admin only, validated, and explains missing demo data instead of creating half an exam set", async ({ onTestFailed }) => {
+    onTestFailed(() => console.error(logs));
+    const [admin, examiner, candidate] = [await login("admin"), await login("examiner"), await login("candidate")];
+    const create = (cookie: string, data: object) => request("/api/admin/test-exams", { cookie, method: "POST", data });
+    expectCode(await create(examiner, {}), 403, "FORBIDDEN");
+    expectCode(await create(candidate, {}), 403, "FORBIDDEN");
+    expectCode(await create(admin, { candidateEmail: "not-an-email" }), 400, "VALIDATION_ERROR");
+    expectCode(await create(admin, { candidateEmail: "examiner@example.test" }), 404, "CANDIDATE_NOT_FOUND");
+    // This test database has the demo examiner but not the seeded MATH-101 bank: nothing is created.
+    expectCode(await create(admin, {}), 409, "DEMO_DATA_MISSING");
+    const titles = (await request("/api/exams", { cookie: admin })).data.map(({ title }: { title: string }) => title);
+    expect(titles.filter((title: string) => title.startsWith("Test — ") || title.startsWith("Camera check — "))).toEqual([]);
+  }, 60_000);
 });

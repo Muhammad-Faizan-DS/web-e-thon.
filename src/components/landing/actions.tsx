@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { demoMode } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
-/** Same switch as the sign-in page's demo list: always in development, or SHOW_DEMO_ACCOUNTS=1 on a deployment (read on the server). */
-export const SHOW_DEMO = process.env.NODE_ENV !== "production" || process.env.SHOW_DEMO_ACCOUNTS === "1";
 
 const ROLES = [
   { as: "candidate", label: "Candidate" },
@@ -22,7 +21,7 @@ export function HeroActions({ className, where = "top" }: { className?: string; 
         Sign in
         <ArrowRight className="size-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5" aria-hidden />
       </Link>
-      {SHOW_DEMO && (
+      {demoMode() && (
         <nav aria-label={where === "top" ? "Try a demo account" : "Try a demo account (end of page)"} className="flex flex-wrap items-center gap-1.5 text-[14px] text-muted-foreground">
           <span className="mr-1">Try it as</span>
           {ROLES.map((r) => (

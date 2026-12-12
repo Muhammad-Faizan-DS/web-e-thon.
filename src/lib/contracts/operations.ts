@@ -92,3 +92,5 @@ export const disputeUpdate = z.object({
 }).strict();
 /** Removing a candidate from an exam always needs a recorded reason. */
 export const enrollmentRemoval = z.object({ enrollmentId: id, reason: z.string().trim().min(10).max(1_000) }).strict();
+/** Admin demo tool: scenario test exams for one candidate (default: the demo candidate). */
+export const testExamsInput = z.object({ candidateEmail: email.optional(), cameraOnly: z.boolean().default(false) }).strict();

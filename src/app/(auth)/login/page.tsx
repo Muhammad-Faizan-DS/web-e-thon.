@@ -7,6 +7,7 @@ import { sparkle, Squiggle, TrophySticker } from "@/components/fun/stickers";
 import { LoginForm } from "./login-form";
 import { Logo } from "@/components/common/brand";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { demoMode } from "@/lib/demo";
 
 export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
@@ -20,9 +21,8 @@ const PROMISES = [
 export default async function LoginPage() {
   const user = await currentUser();
   if (user) redirect(roleHome(user.role));
-  // Demo shortcuts show in development, or on a deployment with SHOW_DEMO_ACCOUNTS=1 (e.g. the judged demo).
   // DEMO_PASSWORD (optional) lets the shortcuts fill the password too; leave it unset for a real institution.
-  const showDemo = process.env.NODE_ENV !== "production" || process.env.SHOW_DEMO_ACCOUNTS === "1";
+  const showDemo = demoMode();
   const demoPassword = showDemo ? process.env.DEMO_PASSWORD || undefined : undefined;
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">

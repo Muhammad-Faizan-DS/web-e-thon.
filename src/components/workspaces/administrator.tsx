@@ -16,9 +16,9 @@ type Audit = { id: string; actor: string; action: string; entity: string; entity
 type Reattempt = { id: string; status: string; examinerNote: string | null; adminReason: string | null; exam: string; candidate: string; createdAt: string };
 type Blocked = { id: string; exam: string; candidate: string; strikes: number };
 
-export function Administrator({ section, examId, userId }: { section?: string; examId?: string; userId: string }) {
+export function Administrator({ section, examId, userId, demo = false }: { section?: string; examId?: string; userId: string; demo?: boolean }) {
   return section === "requests" ? <RequestsPanel admin /> : section === "audit" ? <AuditPanel /> : section === "exams" ? <Oversight examId={examId} />
-    : section === "keys" ? <KeyDesk />
+    : section === "keys" ? <KeyDesk demo={demo} />
     : section === "disputes" ? <DisputesPanel role="admin" /> : <UsersPanel self={userId} />;
 }
 
@@ -37,19 +37,56 @@ type ExamSummary = { id: string; title: string; status: string; examType: string
 /**
  * Activation keys for any published exam, without email: pick the exam, then copy, print or regenerate keys
  * and hand them to candidates directly. Enrolling candidates stays with the exam's examiner.
+ * In demo mode it also offers "Create test exams" (one exam per candidate scenario, with keys).
  */
-function KeyDesk() {
+function KeyDesk({ demo }: { demo: boolean }) {
   const exams = useResource<ExamSummary[]>("/api/exams");
   const keyed = (exams.data ?? []).filter((exam) => exam.status === "published" && exam.examType !== "practice");
   const [picked, setPicked] = useState("");
   const exam = keyed.find(({ id }) => id === picked) ?? keyed[0];
   return <><Heading title="Activation keys" note="Show, copy, print or regenerate the keys for any published exam. Practice exams need no key." />
+    {demo && <TestExams onCreated={exams.reload} />}
     <section className="panel no-print"><Feedback error={exams.error} pending={exams.pending} />
       {exams.data && !keyed.length ? <p className="empty">No published exams need keys yet.</p> :
         <label>Exam<select value={exam?.id ?? ""} onChange={(event) => setPicked(event.target.value)}>
           {keyed.map(({ id, title, startsAt }) => <option key={id} value={id}>{title} · {formatDate(startsAt)}</option>)}</select></label>}
     </section>
     {exam && <KeysPanel key={exam.id} examId={exam.id} title={exam.title} published />}</>;
+}
+
+type TestExam = { examId: string; title: string; key: string | null; test: string };
+
+/** Demo tool: one exam per candidate scenario (camera, modes, marking, timers…) for a candidate, each with a fresh key. */
+function TestExams({ onCreated }: { onCreated: () => Promise<void> }) {
+  const job = useAction(onCreated);
+  const [created, setCreated] = useState<TestExam[]>([]);
+  const [email, setEmail] = useState("candidate@example.test");
+  const [cameraOnly, setCameraOnly] = useState(false);
+  const create = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void job.run(async () => {
+      const result = await request<TestExam[]>("/api/admin/test-exams", "POST", { candidateEmail: email, cameraOnly });
+      setCreated(result.data);
+    }, "Test exams ready. Earlier keys for these exams no longer work.");
+  };
+  const copy = () => void navigator.clipboard.writeText(created.map(({ title, key }) => `${title}\t${key ?? "no key needed"}`).join("\n"))
+    .then(() => job.run(async () => {}, "Keys copied to the clipboard."));
+  return <section className="panel no-print"><div className="section-row"><h2>Create test exams</h2>
+    {created.length > 0 && <div className="actions"><button onClick={copy}>Copy all keys</button></div>}</div>
+    <p className="muted">Demo tool: one exam per candidate scenario (practice, each integrity mode, multi-select marking, timers, extra time, camera…),
+      enrolled for the candidate below with a fresh key each. Run it again any time: exams they already sat get a new copy.</p>
+    <form className="compact" onSubmit={create}>
+      <label>Candidate email<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={cameraOnly} onChange={(event) => setCameraOnly(event.target.checked)} /> Camera exams only</label>
+      <button className="primary" disabled={job.busy}>{job.busy ? "Creating…" : "Create test exams"}</button>
+    </form>
+    <Feedback error={job.error} note={job.note} />
+    {created.length > 0 && <DataTable headers={["Exam", "Activation key", "What to try"]} rows={created.map(({ examId, title, key, test }) => [
+      <span key={examId}>{title}</span>,
+      key ? <code key="key" className="key">{key}</code> : <span key="key" className="muted">No key needed</span>,
+      <span key="test" className="muted">{test}</span>,
+    ])} />}
+  </section>;
 }
 
 function RowMenu({ item, self, busy, onAction }: { item: Account; self: boolean; busy: boolean; onAction: (kind: "reset" | "toggle" | "section") => void }) {

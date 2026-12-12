@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Role } from "@/lib/contracts/core";
+import { demoMode } from "@/lib/demo";
 import { Administrator } from "@/components/workspaces/administrator";
 import { Candidate } from "@/components/workspaces/candidate";
 import { Examiner } from "@/components/workspaces/examiner";
@@ -29,7 +30,7 @@ export async function RoleView({ role, view, search }: { role: Role; view: strin
   }
   return <DashboardShell user={user}>
     {user.role === "examiner" ? <Examiner section={section} examId={examId} attemptId={attempt} tab={tab} userId={user.id} name={user.name} />
-      : user.role === "admin" ? <Administrator section={section} examId={examId} userId={user.id} />
+      : user.role === "admin" ? <Administrator section={section} examId={examId} userId={user.id} demo={demoMode()} />
         : <Candidate section={section} examId={examId} attemptId={attempt} userId={user.id} name={user.name} />}
   </DashboardShell>;
 }
