@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import type { Role } from "@/lib/contracts/core";
-import { Administrator } from "@/components/backend-preview/administrator";
-import { Candidate } from "@/components/backend-preview/candidate";
-import { Examiner } from "@/components/backend-preview/examiner";
+import { Administrator } from "@/components/workspaces/administrator";
+import { Candidate } from "@/components/workspaces/candidate";
+import { Examiner } from "@/components/workspaces/examiner";
 import { requireUser } from "./guard";
 import { DashboardShell } from "./shell";
 

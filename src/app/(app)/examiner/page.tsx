@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarClock, FilePen, Inbox, Plus, Radio } from "lucide-react";
 import { inOrder } from "@/server/database";
-import { ExamDirectory, type ExamListRow } from "@/components/backend-preview/exam-directory";
+import { ExamDirectory, type ExamListRow } from "@/components/workspaces/exam-directory";
 import { requireUser } from "@/components/dashboard/guard";
 import { DashboardHero, DashboardShell, StatGrid } from "@/components/dashboard/shell";
 import { listExams } from "@/server/exams";

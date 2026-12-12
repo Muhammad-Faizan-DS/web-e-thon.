@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Award, CalendarClock, CircleCheckBig, PlayCircle, Settings } from "lucide-react";
 import { inOrder } from "@/server/database";
-import { Status } from "@/components/backend-preview/common";
+import { Status } from "@/components/workspaces/common";
 import { requireUser } from "@/components/dashboard/guard";
 import { DashboardHero, DashboardShell, StatGrid, ToolLinks } from "@/components/dashboard/shell";
 import { DateChip, LocalTime } from "@/components/fun/local-time";

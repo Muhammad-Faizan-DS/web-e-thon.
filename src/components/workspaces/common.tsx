@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 const HEADING_TONES = ["sky", "coral", "lilac", "sun", "pink", "mint"] as const;
@@ -8,10 +7,6 @@ export function Heading({ title, note, action, tone }: { title: string; note?: s
   let hash = 0;
   for (const char of title) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return <div className={`heading tone-${tone ?? HEADING_TONES[hash % HEADING_TONES.length]}`}><div><h1>{title}</h1>{note && <p>{note}</p>}</div>{action}</div>;
-}
-export function Navigation({ items, selected }: { items: Array<[string, string]>; selected: string }) {
-  return <nav aria-label="Workspace" className="tabs">{items.map(([text, href]) =>
-    <Link key={href} href={href} aria-current={href === selected ? "page" : undefined}>{text}</Link>)}</nav>;
 }
 export function Feedback({ error, note, pending }: { error?: string; note?: string; pending?: boolean }) {
   return <>{error && <p role="alert" className="error">{error}</p>}

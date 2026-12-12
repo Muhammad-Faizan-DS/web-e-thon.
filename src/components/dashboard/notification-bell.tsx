@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { request, useResource } from "@/components/backend-preview/client";
+import { request, useResource } from "@/components/workspaces/client";
 
 type Notification = { id: string; kind: string; title: string; body: string; link: string | null; createdAt: string; readAt: string | null };
 type Feed = { unread: number; items: Notification[] };

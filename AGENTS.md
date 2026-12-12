@@ -1,4 +1,4 @@
-# CLAUDE.md — agent instructions (SecureExam)
+# AGENTS.md — instructions for AI coding agents (Fairmark, codename SecureExam)
 
 **Read `PRD.md` before any task. It is the single source of truth.** The official problem statement overrides it; nothing else does.
 
@@ -12,7 +12,7 @@
 ## Where things live
 - **Backend:** `db/**` (schema, migrations), `src/server/**` (services), `src/app/api/**` (HTTP routes), `src/lib/contracts/**` (Zod contracts), `scripts/seed.ts`.
 - **Public pages:** `src/app/page.tsx` + `src/components/landing/**` (homepage), `src/app/(auth)/login` (sign-in), `src/app/verify/[code]` (QR target, keep the URL).
-- **Signed-in app:** `src/app/(app)/{admin,examiner,candidate}` (role pages), `src/components/dashboard/**` (shell, nav, guard, role views), `src/components/backend-preview/**` (role workspaces), `src/hooks/**`.
+- **Signed-in app:** `src/app/(app)/{admin,examiner,candidate}` (role pages), `src/components/dashboard/**` (shell, nav, guard, role views), `src/components/workspaces/**` (role workspaces), `src/hooks/**`.
 - **Design:** tokens in `src/app/globals.css` (see DESIGN.md); the signed-in skin is `src/app/(app)/portal-skin.css` on top of the scoped structural `portal-base.css`. Shared Tailwind UI kit: `src/components/ui/**`, `src/components/common/**`.
 - Contract changes go with their server change and route in the same commit.
 
