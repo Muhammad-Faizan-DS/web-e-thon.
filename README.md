@@ -72,6 +72,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Institution-controlled accounts (no public sign-up)
 - Roles, deactivation and class sections
 - Oversight of every exam
+- Activation keys for any exam: copy, print or regenerate (no email needed)
 - Approve or reject re-attempt requests
 - Disputes inbox
 - Full audit log
@@ -221,7 +222,8 @@ The deadline is `min(start + duration, window end)`, computed and stored on the 
 | --- | :-: | :-: | :-: |
 | Manage users and roles | ✅ | ❌ | ❌ |
 | Create, configure and publish exams | view all | ✅ own | ❌ |
-| Invite candidates, issue activation keys | ❌ | ✅ own | ❌ |
+| Invite candidates | ❌ | ✅ own | ❌ |
+| Show, copy, print, regenerate activation keys | ✅ any exam | ✅ own | ❌ |
 | Live monitoring, announcements, time credit | view | ✅ own | ❌ |
 | Review incidents | ✅ | ✅ | ❌ |
 | Re-attempt requests | **approve / reject** | note and forward | created automatically |
@@ -363,7 +365,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | --- | --- |
 | `/` | Homepage |
 | `/login` | Sign-in |
-| `/admin/…` | Accounts, exam oversight, re-attempt decisions, disputes, audit log |
+| `/admin/…` | Accounts, exam oversight, activation keys, re-attempt decisions, disputes, audit log |
 | `/examiner/…` | Exam builder, questions and imports, candidates and keys, live monitor, grading, analytics |
 | `/candidate/…` | Exams, the exam workspace, results with PDF and QR verification, settings |
 | `/verify/[code]` | Public QR target printed on result PDFs |

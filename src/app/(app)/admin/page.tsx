@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, GraduationCap, Inbox, MonitorDot, ScrollText, UserCog, Users } from "lucide-react";
+import { ArrowRight, BookOpenCheck, GraduationCap, Inbox, KeyRound, MonitorDot, ScrollText, UserCog, Users } from "lucide-react";
 import { inOrder } from "@/server/database";
 import { Status } from "@/components/workspaces/common";
 import { requireUser } from "@/components/dashboard/guard";
@@ -48,6 +48,7 @@ export default async function AdminDashboard() {
       <ToolLinks links={[
         { href: "/admin/users", label: "Users", note: "Create, import, change role, deactivate", icon: Users, tone: "sky" },
         { href: "/admin/exams", label: "Exam oversight", note: "Live monitor across examiners", icon: MonitorDot, tone: "mint" },
+        { href: "/admin/keys", label: "Activation keys", note: "Copy, print or regenerate keys for any exam", icon: KeyRound, tone: "lilac" },
         { href: "/admin/requests", label: "Re-attempt requests", note: "Approve or reject, unblock", icon: Inbox, tone: "sun" },
         { href: "/admin/audit", label: "Audit log", note: "Every privileged action", icon: ScrollText, tone: "pink" },
       ]} />

@@ -12,7 +12,7 @@
    - **Examiner:** `examiner@example.test`
    - **Candidate:** `candidate@example.test` (desktop browser, Chrome or Edge)
    - Password: the demo password from the README / seed settings. Sign in at **`/login`** (the **Demo accounts** list fills the email, and the password too when `DEMO_PASSWORD` is set).
-5. Examiner window: open **SecureExam Live Exam → Candidates & keys** and copy Candidate 01's key.
+5. Examiner window: open **SecureExam Live Exam → Candidates & keys** and copy Candidate 01's key (an admin can also copy it from **Activation keys**).
 
 Everything is one app: the homepage at `/`, sign-in at `/login`, and each role's real workspace at `/admin`, `/examiner` and `/candidate`, all in the same Fairmark look.
 

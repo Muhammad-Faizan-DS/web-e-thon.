@@ -660,6 +660,15 @@ describe("SecureExam HTTP API", () => {
     const mine = enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate).key as string;
     const theirs = enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate2).key as string;
     expectCode(await startQuiz(candidate, theirs), 403, "INVALID_KEY");
+    // Administrators can show and reissue any exam's keys (no email needed for a demo); other examiners cannot.
+    expect((await request(quiz.exam + "/keys", { cookie: admin })).data.map(({ key }: { key: string }) => key).sort()).toEqual([...keys].sort());
+    expectCode(await request(quiz.exam + "/keys", { cookie: await login("examiner2") }), 403, "FORBIDDEN");
+    const theirEnrollment = enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate2).id as string;
+    const reissued = await request(quiz.exam + "/keys", { cookie: admin, method: "POST", data: { enrollmentIds: [theirEnrollment] } });
+    expect(reissued).toMatchObject({ status: 201, data: [{ enrollmentId: theirEnrollment, key: expect.stringMatching(/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/) }] });
+    expect(reissued.data[0].key).not.toBe(theirs);
+    expect((await request(quiz.exam + "/keys", { cookie: examiner })).data.find(({ enrollmentId }: { enrollmentId: string }) => enrollmentId === theirEnrollment))
+      .toMatchObject({ status: "active", key: reissued.data[0].key });
     const started = await startQuiz(candidate, mine.toLowerCase());
     expect(started, JSON.stringify(started)).toMatchObject({ status: 201, data: { totalQuestions: 2 } });
     expect((await request(quiz.exam + "/keys", { cookie: examiner })).data.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate))

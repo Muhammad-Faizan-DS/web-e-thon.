@@ -7,6 +7,7 @@ import { DataTable, Feedback, Heading, Status, formatDate } from "./common";
 import { request, useAction, useResource } from "./client";
 import { MonitorPanel } from "./exam-operations";
 import { DisputesPanel } from "./disputes";
+import { KeysPanel } from "./keys-panel";
 
 type Account = { id: string; name: string; email: string; role: Role; active: boolean; isExternal: boolean; section: string | null; createdAt: string };
 type Page = { items: Account[]; total: number; page: number; pageSize: number; pages: number };
@@ -17,6 +18,7 @@ type Blocked = { id: string; exam: string; candidate: string; strikes: number };
 
 export function Administrator({ section, examId, userId }: { section?: string; examId?: string; userId: string }) {
   return section === "requests" ? <RequestsPanel admin /> : section === "audit" ? <AuditPanel /> : section === "exams" ? <Oversight examId={examId} />
+    : section === "keys" ? <KeyDesk />
     : section === "disputes" ? <DisputesPanel role="admin" /> : <UsersPanel self={userId} />;
 }
 
@@ -26,8 +28,28 @@ function Oversight({ examId }: { examId?: string }) {
     {examId ? <MonitorPanel examId={examId} readOnly /> : <section className="panel"><Feedback error={exams.error} pending={exams.pending} />
       <DataTable headers={["Exam", "Status", "Actions"]} rows={(exams.data ?? []).map((exam) => [
         exam.title, <Status key="status" value={exam.resultsPublished ? "results_published" : exam.status} />,
-        <Link key="monitor" href={"/admin/exams/" + exam.id}>View monitor</Link>,
+        <span key="actions" className="actions"><Link href={"/admin/exams/" + exam.id}>View monitor</Link><Link href="/admin/keys">Keys</Link></span>,
       ])} /></section>}</>;
+}
+
+type ExamSummary = { id: string; title: string; status: string; examType: string; startsAt: string; resultsPublished: boolean };
+
+/**
+ * Activation keys for any published exam, without email: pick the exam, then copy, print or regenerate keys
+ * and hand them to candidates directly. Enrolling candidates stays with the exam's examiner.
+ */
+function KeyDesk() {
+  const exams = useResource<ExamSummary[]>("/api/exams");
+  const keyed = (exams.data ?? []).filter((exam) => exam.status === "published" && exam.examType !== "practice");
+  const [picked, setPicked] = useState("");
+  const exam = keyed.find(({ id }) => id === picked) ?? keyed[0];
+  return <><Heading title="Activation keys" note="Show, copy, print or regenerate the keys for any published exam. Practice exams need no key." />
+    <section className="panel no-print"><Feedback error={exams.error} pending={exams.pending} />
+      {exams.data && !keyed.length ? <p className="empty">No published exams need keys yet.</p> :
+        <label>Exam<select value={exam?.id ?? ""} onChange={(event) => setPicked(event.target.value)}>
+          {keyed.map(({ id, title, startsAt }) => <option key={id} value={id}>{title} · {formatDate(startsAt)}</option>)}</select></label>}
+    </section>
+    {exam && <KeysPanel key={exam.id} examId={exam.id} title={exam.title} published />}</>;
 }
 
 function RowMenu({ item, self, busy, onAction }: { item: Account; self: boolean; busy: boolean; onAction: (kind: "reset" | "toggle" | "section") => void }) {

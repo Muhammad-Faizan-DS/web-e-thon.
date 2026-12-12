@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { DataTable, Feedback, Heading, Status } from "./common";
+import { Feedback, Heading, Status } from "./common";
 import { request, useAction, useResource } from "./client";
 import { ExamQuestions } from "./exam-questions";
 import { ExamBuilder, type ExamDetail } from "./exam-builder";
@@ -13,6 +13,7 @@ import { DisputesPanel } from "./disputes";
 import { AttemptWorkspace } from "./workspace";
 import { isDesktop } from "./device";
 import { InvitePanel } from "./invite-picker";
+import { KeysPanel } from "./keys-panel";
 
 const tools: Array<[string, string]> = [
   ["Questions", "questions"], ["Settings", "settings"], ["Candidates & keys", "candidates"],
@@ -93,59 +94,23 @@ function PublishChecklist({ checklist }: { checklist?: Checklist }) {
   </section>;
 }
 
-type KeyRow = { enrollmentId: string; candidateId: string; name: string; email: string; isExternal: boolean; section: string | null;
-  enrollmentStatus: string; status: string; key: string | null; hint: string | null; failedTries: number | null; usedAt: string | null };
-
-function download(name: string, csv: string) {
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url; link.download = name; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 500);
-}
-const cell = (value: string) => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
-
 function Enrollments({ exam, reload }: { exam: ExamDetail; reload: () => Promise<void> }) {
   const api = "/api/exams/" + exam.id;
-  const keys = useResource<KeyRow[]>(exam.status === "published" ? api + "/keys" : null);
-  const job = useAction(async () => { await Promise.all([reload(), keys.reload()]); });
-  const [selected, setSelected] = useState<string[]>([]);
-  const rows = keys.data ?? [];
-  const invited = async () => { await Promise.all([reload(), keys.reload()]); };
-  const regenerate = () => void job.run(() => request(api + "/keys", "POST", { enrollmentIds: selected }), "New keys issued; the old ones no longer work.");
+  const job = useAction(reload);
+  const [refresh, setRefresh] = useState(0);
   const [reason, setReason] = useState("");
-  const remove = () => void job.run(async () => {
-    for (const enrollmentId of selected) await request(api + "/enrollments/remove", "POST", { enrollmentId, reason });
-    setSelected([]); setReason("");
-  }, "Removed. The candidates and administrators were notified with your reason.");
-  const active = rows.filter((row) => row.key);
-  const exportKeys = () => download(exam.title.replace(/[^a-z0-9]+/gi, "-") + "-keys.csv",
-    "Name,Email,Activation key,Status\r\n" + rows.map((row) => [row.name, row.email, row.key ?? "", row.status].map(cell).join(",")).join("\r\n"));
-  const copyKeys = () => void navigator.clipboard.writeText(active.map((row) => `${row.name}\t${row.email}\t${row.key}`).join("\n"))
-    .then(() => job.run(async () => {}, "Keys copied to the clipboard."));
-  return <div className="stack">{exam.status === "published" && <InvitePanel examId={exam.id} onInvited={invited} />}
-    <div className="layout"><section className="panel keys-panel"><div className="section-row"><h2>Candidates and keys</h2>
-    <div className="actions no-print">
-      <button disabled={!active.length} onClick={copyKeys}>Copy keys</button>
-      <button disabled={!rows.length} onClick={exportKeys}>Download CSV</button>
-      <button disabled={!rows.length} onClick={() => window.print()}>Print</button>
-      <button disabled={!selected.length || job.busy} onClick={regenerate}>Regenerate selected</button></div></div>
-    {selected.length > 0 && <div className="compact remove-row no-print"><label>Reason for removing {selected.length} selected
-      <input value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} maxLength={1000} placeholder="At least 10 characters, shared with the candidate" /></label>
-      <button className="danger" disabled={job.busy || reason.trim().length < 10} onClick={remove}>Remove from exam</button></div>}
-    <p className="muted no-print">Every invited candidate gets a personal key automatically. The key unlocks the exam and seeds that candidate&apos;s question order.</p>
-    <Feedback error={job.error || keys.error} note={job.note} pending={keys.pending} />
-    {exam.status !== "published" ? <p className="empty">Publish the exam to invite candidates and issue keys.</p> :
-    <DataTable headers={[
-      <input key="all" type="checkbox" aria-label="Select all candidates" checked={rows.length > 0 && selected.length === rows.length}
-        onChange={(event) => setSelected(event.target.checked ? rows.map((row) => row.enrollmentId) : [])} /> as unknown as string,
-      "Candidate", "Activation key", "Key status"]} rows={rows.map((row) => [
-      <input key="select" type="checkbox" aria-label={"Select " + row.name} checked={selected.includes(row.enrollmentId)}
-        onChange={(event) => setSelected((current) => event.target.checked ? [...current, row.enrollmentId] : current.filter((value) => value !== row.enrollmentId))} />,
-      <span key="name">{row.name}{row.isExternal && <span className="pill external">External</span>}<small>{row.email}{row.section ? " · " + row.section : ""}</small></span>,
-      row.key ? <code key="key" className="key">{row.key}</code> : <span key="key" className="muted">{row.status === "used" ? "Used to start" : row.hint ? `…${row.hint}` : "—"}</span>,
-      <span key="status"><Status value={row.status} />{row.failedTries ? <small>{row.failedTries} wrong {row.failedTries === 1 ? "try" : "tries"}</small> : null}</span>,
-    ])} />}
-  </section><section className="panel no-print"><h2>Accommodations</h2>
+  const invited = async () => { await reload(); setRefresh((value) => value + 1); };
+  const published = exam.status === "published";
+  return <div className="stack">{published && <InvitePanel examId={exam.id} onInvited={invited} />}
+    <Feedback error={job.error} note={job.note} />
+    <div className="layout"><KeysPanel examId={exam.id} title={exam.title} published={published} refresh={refresh}
+      selection={(selected, done) => <div className="compact remove-row no-print"><label>Reason for removing {selected.length} selected
+        <input value={reason} onChange={(event) => setReason(event.target.value)} minLength={10} maxLength={1000} placeholder="At least 10 characters, shared with the candidate" /></label>
+        <button className="danger" disabled={job.busy || reason.trim().length < 10} onClick={() => void job.run(async () => {
+          for (const enrollmentId of selected) await request(api + "/enrollments/remove", "POST", { enrollmentId, reason });
+          setReason(""); await done();
+        }, "Removed. The candidates and administrators were notified with your reason.")}>Remove from exam</button></div>} />
+    <section className="panel no-print"><h2>Accommodations</h2>
       <p className="muted">Set extra time and paste when you send invites. A camera exception can be granted here once someone is invited.</p>
       {exam.enrollments.length > 0 && <details><summary>Camera exception</summary><form onSubmit={(event) => {
         event.preventDefault();

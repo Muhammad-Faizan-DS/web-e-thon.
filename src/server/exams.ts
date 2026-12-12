@@ -6,6 +6,7 @@ import { type z } from "zod";
 import { accountOrigin, readOrgSettings, temporaryPassword } from "./accounts";
 import { audit, knownEmails } from "./admin";
 import { activeAdminIds, notify } from "./notifications";
+import type { Actor } from "./auth";
 import { database, type Tx } from "./database";
 import { fail } from "./errors";
 import { randomUUID } from "node:crypto";
@@ -14,6 +15,14 @@ import { reattemptKey } from "./requests";
 
 type Exam = typeof exams.$inferSelect;
 export type Section = typeof examSections.$inferSelect;
+
+/** The exam an actor may manage: an administrator any exam, an examiner only their own. */
+async function managedExam(tx: Tx, actor: Actor, examId: string) {
+  if (actor.role !== "admin") return ownedExam(tx, actor.id, examId);
+  const [exam] = await tx.select().from(exams).where(eq(exams.id, examId)).for("update");
+  if (!exam) fail(404, "EXAM_NOT_FOUND", "Exam not found.");
+  return exam;
+}
 
 export async function ownedExam(tx: Tx, examinerId: string, examId: string) {
   const [exam] = await tx.select().from(exams)
@@ -309,10 +318,13 @@ async function createKeys(tx: Tx, enrollmentIds: string[]) {
   return keys.map(({ enrollmentId, key }) => ({ enrollmentId, key: displayKey(key) }));
 }
 
-/** Examiner view of every candidate's key: re-displayable because keys are derived from the row id and AUTH_SECRET. */
-export function listKeys(examinerId: string, examId: string) {
+/**
+ * Every enrolled candidate's key, for the owning examiner or an administrator.
+ * Re-displayable because keys are derived from the row id and AUTH_SECRET; only hashes are stored.
+ */
+export function listKeys(actor: Actor, examId: string) {
   return database().transaction(async (tx) => {
-    await ownedExam(tx, examinerId, examId);
+    await managedExam(tx, actor, examId);
     const rows = await tx.select({
       enrollmentId: enrollments.id, candidateId: users.id, name: users.name, email: users.email, isExternal: users.isExternal,
       section: users.classSection, enrollmentStatus: enrollments.status, keyId: activationKeys.id, keyHash: activationKeys.keyHash, status: activationKeys.status,
@@ -329,9 +341,10 @@ export function listKeys(examinerId: string, examId: string) {
   });
 }
 
-export function issueKeys(examinerId: string, examId: string, ids: string[]) {
+/** Revokes and reissues keys for the given enrollments (owning examiner or administrator). */
+export function issueKeys(actor: Actor, examId: string, ids: string[]) {
   return database().transaction(async (tx) => {
-    const exam = await ownedExam(tx, examinerId, examId);
+    const exam = await managedExam(tx, actor, examId);
     if (exam.status !== "published") fail(409, "EXAM_NOT_PUBLISHED", "Publish the exam before issuing keys.");
     const eligible = await tx.select({ id: enrollments.id }).from(enrollments)
       .innerJoin(users, eq(enrollments.candidateId, users.id))
@@ -341,7 +354,7 @@ export function issueKeys(examinerId: string, examId: string, ids: string[]) {
     const [started] = await tx.select({ id: attempts.id }).from(attempts).where(inArray(attempts.enrollmentId, ids)).limit(1);
     if (started) fail(409, "ATTEMPT_EXISTS", "A selected enrollment already has an attempt.");
     const keys = await createKeys(tx, ids);
-    await audit(tx, examinerId, "keys_regenerated", "exam", examId, { after: { count: keys.length } });
+    await audit(tx, actor.id, "keys_regenerated", "exam", examId, { after: { count: keys.length } });
     return keys;
   });
 }

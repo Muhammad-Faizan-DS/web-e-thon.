@@ -113,7 +113,8 @@ flowchart LR
 | Manage users & roles, deactivate | ✅ | ❌ | ❌ |
 | Question bank (own) | view all | ✅ | ❌ |
 | Create/configure/publish exams (own) | view all | ✅ | ❌ |
-| Enroll candidates, generate activation keys | ❌ | ✅ (own exams) | ❌ |
+| Enroll candidates | ❌ | ✅ (own exams) | ❌ |
+| Show, copy, print and regenerate activation keys | ✅ (any exam, no email needed) | ✅ (own exams) | ❌ |
 | Live monitoring, announcements, time credit | view | ✅ | ❌ |
 | Review incidents (Cleared/Confirmed) | ✅ | ✅ | ❌ |
 | Re-attempt requests | **approve/reject** | add note + forward (**cannot approve**) | auto-created |
