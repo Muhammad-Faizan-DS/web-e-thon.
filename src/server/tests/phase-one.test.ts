@@ -1433,4 +1433,172 @@ describe("SecureExam HTTP API", () => {
     expect(closed.rows[0]).toEqual({ status: "auto_submitted", same: true });
     expect(await post("/submit")).toMatchObject({ status: 200, data: { status: "auto_submitted" } });
   }, 90_000);
+
+  it("admin dashboard: only admins manage accounts; create, edit, deactivate, search, page, reset and audit", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const admin = await login("admin");
+    const examiner = await login("examiner");
+    const candidate = await login("candidate");
+    const signIn = async (email: string, secret = password) => {
+      const csrf = await fetch(`${base}/api/auth/csrf`);
+      const response = await fetch(`${base}/api/auth/callback/credentials`, { method: "POST", redirect: "manual",
+        headers: { cookie: cookies(csrf), "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ csrfToken: (await csrf.json()).csrfToken, email, password: secret }) });
+      return /authjs\.session-token=/.test(cookies(response)) ? cookies(response) : null;
+    };
+
+    // Every admin endpoint refuses examiners and candidates, and asks anyone signed out to sign in.
+    const id = crypto.randomUUID();
+    const guarded: Array<[string, string, object?]> = [
+      ["GET", "/api/admin/users"], ["POST", "/api/admin/users", { name: "X", email: "x@example.test", password: "long-enough-password", role: "candidate" }],
+      ["PATCH", "/api/admin/users", { id, active: false }], ["POST", "/api/admin/users/import", { csv: "name,email,password,role" }],
+      ["POST", `/api/admin/users/${id}/reset-password`], ["GET", "/api/admin/enrollments"],
+      ["POST", `/api/admin/enrollments/${id}/unblock`, { reason: "Because." }],
+      ["PUT", "/api/admin/org-settings", { name: "X", allowedDomains: [], allowExternalInvites: false }],
+    ];
+    for (const [method, path, data] of guarded) {
+      for (const cookie of [examiner, candidate]) expectCode(await request(path, { cookie, method, data }), 403, "FORBIDDEN");
+      expectCode(await request(path, { method, data }), 401, "UNAUTHENTICATED");
+    }
+    expect((await request("/api/admin/org-settings", { cookie: examiner })).status).toBe(200); // examiners may read it
+    expectCode(await request("/api/admin/org-settings", { cookie: candidate }), 403, "FORBIDDEN");
+    expect((await request("/api/admin/org-settings", { cookie: admin, method: "PUT",
+      data: { name: "Test Institute", allowedDomains: ["example.test"], allowExternalInvites: true } })).status).toBe(200);
+
+    // Creating accounts: one per email (case-insensitive), a strong enough password, no password hash in replies.
+    const dana = { name: "Dana Admin Test", email: "dana.admin@example.test", password, role: "examiner" };
+    const created = await request("/api/admin/users", { cookie: admin, method: "POST", data: dana });
+    expect(created).toMatchObject({ status: 201, data: { email: "dana.admin@example.test", role: "examiner", active: true, isExternal: false } });
+    expect(JSON.stringify(created)).not.toMatch(/passwordHash|password_hash/);
+    expectCode(await request("/api/admin/users", { cookie: admin, method: "POST", data: { ...dana, email: "DANA.ADMIN@example.test" } }), 409, "EMAIL_EXISTS");
+    expectCode(await request("/api/admin/users", { cookie: admin, method: "POST", data: { ...dana, email: "short@example.test", password: "short" } }), 400, "VALIDATION_ERROR");
+    const danaId: string = created.data.id;
+    const danaSession = await signIn("dana.admin@example.test");
+    expect(danaSession).not.toBeNull();
+
+    // Editing: a change is required, the account must exist, and every edit is audited with before and after.
+    const patch = (data: object, cookie = admin) => request("/api/admin/users", { cookie, method: "PATCH", data: { id: danaId, ...data } });
+    expectCode(await patch({}), 400, "VALIDATION_ERROR");
+    expectCode(await request("/api/admin/users", { cookie: admin, method: "PATCH", data: { id: crypto.randomUUID(), name: "Nobody" } }), 404, "USER_NOT_FOUND");
+    expect((await patch({ name: "Dana Renamed" })).data).toMatchObject({ name: "Dana Renamed" });
+
+    // Deactivating ends the session at once and blocks new sign-ins until reactivated.
+    expect((await patch({ active: false, reason: "Left the department." })).data).toMatchObject({ active: false });
+    expectCode(await request("/api/exams", { cookie: danaSession! }), 401, "UNAUTHENTICATED");
+    expect(await signIn("dana.admin@example.test")).toBeNull();
+    expect((await patch({ active: true })).data).toMatchObject({ active: true });
+    expect(await signIn("dana.admin@example.test")).not.toBeNull();
+
+    // A promoted admin still cannot demote themselves; another admin can.
+    expect((await patch({ role: "admin", reason: "Covering exams office." })).data).toMatchObject({ role: "admin" });
+    const danaAdmin = (await signIn("dana.admin@example.test"))!;
+    expectCode(await patch({ role: "examiner" }, danaAdmin), 403, "SELF_ACTION_FORBIDDEN");
+    expect((await patch({ role: "examiner", reason: "Cover ended." })).data).toMatchObject({ role: "examiner" });
+
+    // Password reset: a one-time password for an existing account only.
+    expectCode(await request(`/api/admin/users/${crypto.randomUUID()}/reset-password`, { cookie: admin, method: "POST" }), 404, "USER_NOT_FOUND");
+    const reset = await request(`/api/admin/users/${danaId}/reset-password`, { cookie: admin, method: "POST" });
+    expect(reset).toMatchObject({ status: 200, data: { id: danaId, temporaryPassword: expect.any(String) } });
+    expect(await signIn("dana.admin@example.test")).toBeNull();
+    expect(await signIn("dana.admin@example.test", reset.data.temporaryPassword)).not.toBeNull();
+
+    // Search and paging: 20 per page, by name, email or class section; search text is literal.
+    const csv = ["name,email,password,role,section", ...Array.from({ length: 22 }, (_, i) => `Pager ${i},pager${i}@example.test,${password},candidate,PAGE 9Z`)].join("\n");
+    expect((await request("/api/admin/users/import", { cookie: admin, method: "POST", data: { csv, commit: true } })).data).toMatchObject({ imported: 22 });
+    const search = (query: string) => request("/api/admin/users?" + query, { cookie: admin });
+    const first = (await search("q=page%209z")).data;
+    expect(first).toMatchObject({ total: 22, page: 1, pages: 2, pageSize: 20 });
+    expect(first.items).toHaveLength(20);
+    const second = (await search("q=page%209z&page=2")).data;
+    expect(second.items).toHaveLength(2);
+    expect(new Set([...first.items, ...second.items].map(({ email }: { email: string }) => email)).size).toBe(22);
+    expect((await search("q=pager1%40example")).data.items.map(({ email }: { email: string }) => email)).toEqual(["pager1@example.test"]);
+    expect((await search("q=%25")).data.total).toBe(0); // "%" is not a wildcard
+    expect((await search("q=_")).data.total).toBe(0);
+    expectCode(await search("role=boss"), 400, "VALIDATION_ERROR");
+    expectCode(await search("page=0"), 400, "VALIDATION_ERROR");
+
+    // The audit log: admins see account changes; examiners only see entries about their own exams.
+    const log = (await request("/api/audit", { cookie: admin })).data as Array<{ action: string; entityId: string; reason: string | null; before: { name?: string } | null; after: { name?: string } | null }>;
+    const about = log.filter(({ entityId }) => entityId === danaId).map(({ action }) => action);
+    expect(about).toEqual(expect.arrayContaining(["user_created", "user_updated", "role_changed", "password_reset"]));
+    expect(log.find(({ entityId, before }) => entityId === danaId && before?.name === "Dana Admin Test")).toMatchObject({ action: "user_updated", after: { name: "Dana Renamed" } });
+    expect(log.find(({ entityId, reason }) => entityId === danaId && reason === "Left the department.")).toMatchObject({ action: "user_updated" });
+    expect(log.map(({ action }) => action)).toContain("org_settings_updated");
+    const examinerLog = (await request("/api/audit", { cookie: examiner })).data as Array<{ action: string; entity: string }>;
+    expect(examinerLog.filter(({ entity }) => entity === "user" || entity === "org")).toEqual([]);
+  }, 90_000);
+
+  it("admin dashboard: re-attempt requests go examiner → admin with reasons, and blocked candidates are unblocked only with a reason", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const admin = await login("admin");
+    const examiner = await login("examiner");
+    const otherExaminer = await login("examiner2");
+    const candidate = await login("candidate2");
+    // Strict mode needs spare questions so a re-attempt can get a different paper.
+    const draft = await createDraft(examiner, { title: "Strict requests", totalMarks: 1,
+      settings: { integrityMode: "strict", blueprint: [{ topic: "Arithmetic", difficulty: 1, count: 1 }] } });
+    for (const text of ["9 - 3", "8 - 2"]) {
+      expect((await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text, topic: "Arithmetic", difficulty: 1, marks: 1,
+        options: [{ id: "a", text: "6", isCorrect: true }, { id: "b", text: "5", isCorrect: false }] } })).status).toBe(201);
+    }
+    const fixture = await activate(examiner, draft);
+    const started = await fixture.start(candidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const a = "/api/attempts/" + started.data.id;
+    const sessionId: string = started.data.sessionId;
+    await request(a + "/events", { cookie: candidate, method: "POST", data: { sessionId, type: "fullscreen_exit" } });
+    await engine!.query("update attempts set pending_integrity_at = now() - interval '21 seconds' where id = $1", [started.data.id]);
+    expect((await request(a + "/violation", { cookie: candidate, method: "POST", data: { sessionId } })).data.status).toBe("voided");
+
+    const mine = async (cookie: string) => ((await request("/api/requests", { cookie })).data as Array<{ id: string; attemptId: string; status: string }>)
+      .filter(({ attemptId }) => attemptId === started.data.id);
+    expect(await mine(otherExaminer)).toEqual([]);
+    const [pending] = await mine(examiner);
+    expect(pending).toMatchObject({ status: "pending_examiner" });
+    expect(await mine(admin)).toHaveLength(1);
+    expectCode(await request("/api/requests", { cookie: candidate }), 403, "FORBIDDEN");
+    const decide = (cookie: string, data: object) => request("/api/requests", { cookie, method: "PATCH", data: { id: pending.id, ...data } });
+
+    // The examiner reviews and forwards; only the admin decides.
+    expectCode(await decide(otherExaminer, { action: "forward", note: "Not my exam." }), 403, "FORBIDDEN");
+    expectCode(await decide(admin, { action: "forward", note: "Admins do not forward." }), 403, "FORBIDDEN");
+    expectCode(await decide(examiner, { action: "reject", reason: "Examiners do not decide." }), 403, "FORBIDDEN");
+    expectCode(await decide(admin, { action: "reject", reason: "Too early to decide." }), 409, "REQUEST_CLOSED");
+    expectCode(await decide(examiner, { action: "forward", note: "x" }), 400, "VALIDATION_ERROR");
+    expect(await decide(examiner, { action: "forward", note: "Fullscreen exit during a fire drill." })).toMatchObject({ status: 200, data: { status: "pending_admin" } });
+    expectCode(await decide(examiner, { action: "forward", note: "Forwarding again." }), 409, "REQUEST_CLOSED");
+    const told = await engine!.query("select 1 from notifications where user_id = $1 and title = 'Re-attempt request needs a decision'", [identities.admin]);
+    expect(told.rows.length).toBeGreaterThan(0);
+
+    expectCode(await decide(admin, { action: "reject" }), 400, "VALIDATION_ERROR");
+    expect(await decide(admin, { action: "reject", reason: "The recording shows a second screen." }))
+      .toMatchObject({ status: 200, data: { status: "rejected", adminReason: "The recording shows a second screen.", cooldownUntil: null } });
+    expectCode(await decide(admin, { action: "approve", reason: "Changed my mind." }), 409, "REQUEST_CLOSED");
+    const enrollment = async () => (await engine!.query<{ status: string; strikes: number }>("select status, strikes from enrollments where id = $1", [fixture.enrollmentId])).rows[0];
+    expect(await enrollment()).toEqual({ status: "rejected", strikes: 1 });
+
+    // Blocked candidates: listed for admins only; unblocking needs a reason, resets strikes and issues a fresh key after a cooldown.
+    await engine!.query("update enrollments set status = 'blocked', strikes = 2 where id = $1", [fixture.enrollmentId]);
+    const blocked = async () => ((await request("/api/admin/enrollments", { cookie: admin })).data as Array<{ id: string }>).map(({ id }) => id);
+    expect(await blocked()).toContain(fixture.enrollmentId);
+    const unblock = (data: object, enrollmentId = fixture.enrollmentId) => request(`/api/admin/enrollments/${enrollmentId}/unblock`, { cookie: admin, method: "POST", data });
+    expectCode(await unblock({}), 400, "VALIDATION_ERROR");
+    expectCode(await unblock({ reason: "Unknown enrolment." }, crypto.randomUUID()), 404, "ENROLLMENT_NOT_FOUND");
+    const keysBefore = (await engine!.query("select 1 from activation_keys where enrollment_id = $1", [fixture.enrollmentId])).rows.length;
+    expect(await unblock({ reason: "Appeal upheld by the exams committee." })).toMatchObject({ status: 200, data: { status: "cooldown", cooldownUntil: expect.any(String) } });
+    expect(await enrollment()).toEqual({ status: "cooldown", strikes: 0 });
+    const keys = await engine!.query<{ status: string }>("select status from activation_keys where enrollment_id = $1", [fixture.enrollmentId]);
+    expect(keys.rows.length).toBe(keysBefore + 1);
+    expect(keys.rows.filter(({ status }) => status === "active")).toHaveLength(1);
+    expect(await blocked()).not.toContain(fixture.enrollmentId);
+    expectCode(await unblock({ reason: "Again." }), 409, "CANNOT_UNBLOCK");
+
+    const log = (await request("/api/audit", { cookie: admin })).data as Array<{ action: string; reason: string | null }>;
+    expect(log).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: "request_forwarded", reason: "Fullscreen exit during a fire drill." }),
+      expect.objectContaining({ action: "request_rejected", reason: "The recording shows a second screen." }),
+      expect.objectContaining({ action: "enrollment_unblocked", reason: "Appeal upheld by the exams committee." }),
+    ]));
+  }, 90_000);
 });
