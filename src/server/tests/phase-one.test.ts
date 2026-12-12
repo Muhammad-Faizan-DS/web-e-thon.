@@ -1601,4 +1601,92 @@ describe("SecureExam HTTP API", () => {
       expect.objectContaining({ action: "enrollment_unblocked", reason: "Appeal upheld by the exams committee." }),
     ]));
   }, 90_000);
+
+  it("examiner dashboard: lists only their exams, guards publishing with the checklist, and only extends the window once candidates start", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const examiner = await login("examiner");
+    const otherExaminer = await login("examiner2");
+    const admin = await login("admin");
+    const candidate = await login("candidate2");
+    const exam = (data: object, cookie = examiner) => request("/api/exams", { cookie, method: "POST", data });
+    const now = Date.now();
+    const fields = { title: "Lifecycle exam", startsAt: new Date(now - 30_000).toISOString(), endsAt: new Date(now + 120_000).toISOString(),
+      durationMin: 30, totalMarks: 2, settings: { integrityMode: "standard", sequentialReveal: false } };
+
+    // Creating: examiners only, with valid times and positive numbers.
+    expectCode(await exam(fields, admin), 403, "FORBIDDEN");
+    expectCode(await exam(fields, candidate), 403, "FORBIDDEN");
+    expectCode(await exam({ ...fields, endsAt: "tomorrow" }), 400, "VALIDATION_ERROR");
+    expectCode(await exam({ ...fields, durationMin: 0 }), 400, "VALIDATION_ERROR");
+    expectCode(await exam({ ...fields, title: " " }), 400, "VALIDATION_ERROR");
+    const made = await exam(fields);
+    expect(made).toMatchObject({ status: 201, data: { status: "draft", examType: "quiz", totalMarks: 2 } });
+    const examId: string = made.data.id;
+    const e = "/api/exams/" + examId;
+    const patch = (data: object, cookie = examiner) => request("/api/exams", { cookie, method: "PATCH", data: { id: examId, ...data } });
+    const read = async () => (await request("/api/exams?id=" + examId, { cookie: examiner })).data;
+
+    // The list shows an examiner only their own exams; admins see all of them.
+    const ids = async (cookie: string) => ((await request("/api/exams", { cookie })).data as Array<{ id: string }>).map(({ id }) => id);
+    expect(await ids(examiner)).toContain(examId);
+    expect(await ids(otherExaminer)).not.toContain(examId);
+    expect(await ids(admin)).toContain(examId);
+    expectCode(await request("/api/exams", { cookie: candidate }), 403, "FORBIDDEN");
+    expectCode(await request("/api/exams?id=" + examId, { cookie: otherExaminer }), 403, "FORBIDDEN");
+    expectCode(await patch({ title: "Hijacked" }, otherExaminer), 403, "FORBIDDEN");
+    expect(await read()).toMatchObject({ id: examId, editable: true, questionIds: [], sections: [expect.objectContaining({ title: "Section A", questionIds: [] })] });
+
+    // The checklist explains what blocks publishing, and publishing refuses until it is clear.
+    const checklist = async () => (await request(e + "/checklist", { cookie: examiner })).data;
+    expect(await checklist()).toMatchObject({ canPublish: false, issues: ["Select at least one question."] });
+    expectCode(await request(e + "/publish", { cookie: examiner, method: "POST" }), 409, "PUBLISH_CHECKLIST_FAILED");
+    const sectionId = (await read()).sections[0].id;
+    const questions = `${e}/sections/${sectionId}/questions`;
+    const add = (marks: number, text: string) => request(questions, { cookie: examiner, method: "POST", data: { type: "single", text, topic: "Logic", difficulty: 1, marks,
+      options: [{ id: "a", text: "yes", isCorrect: true }, { id: "b", text: "no", isCorrect: false }] } });
+    expect((await add(2, "Is 2 even?")).status).toBe(201);
+    expect(await checklist()).toMatchObject({ canPublish: true, issues: [], paper: { questions: 1, marks: 2, totalMarks: 2 } });
+    // Drafts may be inconsistent while being edited; the checklist says why.
+    // An edit changes only what it sends: type, course and instructions stay as they were.
+    expect((await patch({ examType: "midterm", course: "LOG-101", instructions: "Answer every question." })).status).toBe(200);
+    expect(await patch({ title: "Lifecycle exam" })).toMatchObject({ data: { examType: "midterm", course: "LOG-101", instructions: "Answer every question." } });
+    expect((await patch({ totalMarks: 3 })).status).toBe(200);
+    expect((await checklist()).issues).toEqual(["Every possible paper must total 3 marks. The current range is 2–2."]);
+    expect((await patch({ totalMarks: 2, endsAt: new Date(now - 60_000).toISOString() })).status).toBe(200);
+    expect((await checklist()).issues).toEqual(["The exam must end after it starts."]);
+    expect((await patch({ endsAt: fields.endsAt })).status).toBe(200);
+    expect(await request(e + "/publish", { cookie: examiner, method: "POST" })).toMatchObject({ status: 200, data: { status: "published" } });
+
+    // Once published (before anyone starts), every change must keep the exam publishable, or nothing changes.
+    expectCode(await patch({ totalMarks: 5 }), 409, "PUBLISH_CHECKLIST_FAILED");
+    expect((await read()).totalMarks).toBe(2);
+    expectCode(await add(1, "Is 3 odd?"), 409, "PUBLISH_CHECKLIST_FAILED");
+    expect((await read()).questionIds).toHaveLength(1);
+    expect((await patch({ title: "Lifecycle exam (v2)" })).data).toMatchObject({ title: "Lifecycle exam (v2)" });
+    expect(await request(e + "/unpublish", { cookie: examiner, method: "POST" })).toMatchObject({ status: 200, data: { status: "draft" } });
+    expect((await request(e + "/publish", { cookie: examiner, method: "POST" })).status).toBe(200);
+    expectCode(await request(e + "/publish", { cookie: otherExaminer, method: "POST" }), 403, "FORBIDDEN");
+
+    // After the first candidate starts, the exam is frozen: only extending the window is allowed, and it extends live deadlines.
+    const enrolled = await request(e + "/enrollments", { cookie: examiner, method: "POST", data: { candidates: [{ candidateId: identities.candidate2 }] } });
+    const started = await request(e + "/attempts", { cookie: candidate, method: "POST", data: { deviceCheck: true, key: enrolled.data[0].key } });
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    expect(new Date(started.data.deadlineAt).getTime()).toBe(new Date(fields.endsAt).getTime()); // the window ends before 30 minutes are up
+    expect((await read()).editable).toBe(false);
+    const later = new Date(now + 600_000).toISOString();
+    expectCode(await patch({ title: "Too late" }), 409, "EXAM_FROZEN");
+    expectCode(await patch({ endsAt: new Date(now + 60_000).toISOString() }), 409, "EXAM_FROZEN"); // shortening
+    expectCode(await patch({ endsAt: later, totalMarks: 2 }), 409, "EXAM_FROZEN"); // extension plus another change
+    expectCode(await add(2, "Is 4 even?"), 409, "EXAM_FROZEN");
+    const [{ question_id: onlyQuestion }] = (await engine!.query<{ question_id: string }>("select question_id from exam_questions where exam_id = $1", [examId])).rows;
+    expectCode(await request(`${questions}?questionId=${onlyQuestion}`, { cookie: examiner, method: "DELETE" }), 409, "EXAM_FROZEN");
+    expectCode(await request(e + "/unpublish", { cookie: examiner, method: "POST" }), 409, "EXAM_FROZEN");
+    // The monitor's "extend window" button sends only the new end time.
+    expect(await patch({ endsAt: later })).toMatchObject({ status: 200, data: { endsAt: later } });
+    const state = await request("/api/attempts/" + started.data.id, { cookie: candidate });
+    expect(new Date(state.data.deadlineAt).getTime()).toBe(new Date(later).getTime());
+
+    const log = (await request("/api/audit", { cookie: examiner })).data as Array<{ action: string; entityId: string }>;
+    expect(log.filter(({ entityId }) => entityId === examId).map(({ action }) => action)).toEqual(expect.arrayContaining(["exam_published", "exam_unpublished"]));
+  }, 90_000);
 });
