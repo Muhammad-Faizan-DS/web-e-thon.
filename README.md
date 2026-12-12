@@ -306,6 +306,26 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 
 `pnpm db:seed` creates an administrator, two examiners, 40 fictional candidates, 60 questions, and completed, live, upcoming and practice exams — including a question with a deliberately wrong answer key and a colluding pair so the analytics have something to find. It refuses to run with `NODE_ENV=production`.
 
+**Test every scenario.** To try each candidate path as `candidate@example.test`, add one exam per scenario and get a key for each:
+
+```bash
+pnpm db:seed:scenarios
+```
+
+| Scenario | What to try |
+| --- | --- |
+| Practice (instant result) | No key; submit and see your score at once |
+| Standard / Review / Strict mode | Leave fullscreen: only logged / explanation pause / attempt voided |
+| Free navigation · Lock each answer (limit 1) | All questions open at once · must lock before moving on |
+| Multi-select ×3 | All-or-nothing, partial credit, and wrong picks cancelling correct ones |
+| Written answers · Two sections | Hand-graded answers · section headers for MCQ + written |
+| 3-minute timer · Closing soon | Auto-submit at zero · a late start gets less time |
+| Extra time (1.5×) · Paste allowed | Candidate accommodations |
+| Starts tomorrow · Missed | The Upcoming and Completed buckets |
+| Camera: Quiz, Midterm (strict), Final, Practice, Exception granted | Camera warnings, strict camera exam, no-key camera, and a candidate excused from the camera |
+
+Run it the same way as the camera script below. Each run revokes the previous keys and prints new ones; an exam you have already started gets a fresh copy, such as "Test — Review mode (2)".
+
 **Camera-checked exams.** To try the camera check as `candidate@example.test`, add three camera-checked exams (Quiz, strict-mode Midterm and Final, open for 14 days) and get a key for each:
 
 ```bash
@@ -373,6 +393,7 @@ Old `/portal/…` links redirect to the same page without the prefix.
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:seed` | Load demo data (never in production) |
 | `pnpm db:seed:camera` | Add camera-checked exams for `candidate@example.test` and print their keys |
+| `pnpm db:seed:scenarios` | Add one test exam per scenario for `candidate@example.test` and print their keys |
 | `pnpm vision:setup` | Copy MediaPipe files and download the face model |
 | `pnpm smoke <url>` | Smoke-test a running deployment |
 
