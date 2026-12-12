@@ -324,15 +324,7 @@ pnpm db:seed:scenarios
 | Starts tomorrow · Missed | The Upcoming and Completed buckets |
 | Camera: Quiz, Midterm (strict), Final, Practice, Exception granted | Camera warnings, strict camera exam, no-key camera, and a candidate excused from the camera |
 
-Run it the same way as the camera script below. Each run revokes the previous keys and prints new ones; an exam you have already started gets a fresh copy, such as "Test — Review mode (2)".
-
-**Camera-checked exams.** To try the camera check as `candidate@example.test`, add three camera-checked exams (Quiz, strict-mode Midterm and Final, open for 14 days) and get a key for each:
-
-```bash
-pnpm db:seed:camera
-```
-
-Run it against the same database and with the same `AUTH_SECRET` as the app (for a deployment, prefix `DATABASE_URL=<neon url> AUTH_SECRET=<same secret as Vercel>`). Each run revokes the previous keys and prints new ones; an exam you have already started gets a fresh copy, such as "Camera check — Quiz (2)".
+Run it against the same database and with the same `AUTH_SECRET` as the app (for a deployment, put both in `.env.local`). Each run revokes the previous keys and prints new ones; an exam you have already started gets a fresh copy, such as "Test — Review mode (2)". Add `--camera` to create only the camera exams.
 
 For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 
@@ -359,7 +351,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 │   ├── components/
 │   │   ├── landing/              # homepage sections
 │   │   ├── dashboard/            # app shell, navigation, role guard
-│   │   ├── backend-preview/      # role workspaces (builder, monitor, exam…)
+│   │   ├── workspaces/      # role workspaces (builder, monitor, exam…)
 │   │   └── ui/, common/          # shared UI kit
 │   └── hooks/
 ├── PRD.md                        # product requirements (source of truth)
@@ -392,7 +384,6 @@ Old `/portal/…` links redirect to the same page without the prefix.
 | `pnpm db:generate` | Generate a migration from `db/schema.ts` |
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:seed` | Load demo data (never in production) |
-| `pnpm db:seed:camera` | Add camera-checked exams for `candidate@example.test` and print their keys |
 | `pnpm db:seed:scenarios` | Add one test exam per scenario for `candidate@example.test` and print their keys |
 | `pnpm vision:setup` | Copy MediaPipe files and download the face model |
 | `pnpm smoke <url>` | Smoke-test a running deployment |

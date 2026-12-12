@@ -163,10 +163,6 @@ export function normalizeKey(key: string) {
   return key.toUpperCase().replace(/[^0-9A-Z]/g, "");
 }
 
-export function newActivationKey() {
-  return randomBytes(8).toString("hex").toUpperCase();
-}
-
 /**
  * The activation key for one key row: 16 random-looking hex characters derived from the row id and AUTH_SECRET.
  * Only its hash is stored, yet the owning examiner can display or print it again; a database copy alone cannot.

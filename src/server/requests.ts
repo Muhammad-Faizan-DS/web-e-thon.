@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { activationKeys, attempts, enrollments, exams, reattemptRequests, users } from "../../db/schema";
 import type { requestPatch } from "@/lib/contracts/operations";
 import type { z } from "zod";
@@ -98,8 +98,3 @@ export async function blockedEnrollments() {
 export const recentAttemptCondition = sql`not exists (
   select 1 from attempts newer where newer.enrollment_id = ${attempts.enrollmentId} and newer.attempt_no > ${attempts.attemptNo}
 )`;
-
-export async function releaseCooldown() {
-  await database().update(enrollments).set({ status: "active" })
-    .where(and(inArray(enrollments.status, ["cooldown"]), sql`${enrollments.cooldownUntil} <= now()`));
-}

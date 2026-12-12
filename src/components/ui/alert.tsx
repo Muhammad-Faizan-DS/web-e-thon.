@@ -26,13 +26,3 @@ export function Alert({
     </div>
   );
 }
-
-/** Inline note without a box: icon + text on the paper. */
-export function Note({ icon: Icon = Info, children, className }: { icon?: typeof Info; children: React.ReactNode; className?: string }) {
-  return (
-    <p className={cn("flex items-start gap-2 text-[13px] text-muted-foreground", className)}>
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <span>{children}</span>
-    </p>
-  );
-}

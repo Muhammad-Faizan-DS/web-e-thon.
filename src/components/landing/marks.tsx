@@ -18,13 +18,3 @@ export function SeverityMark({ level, className }: { level: Severity; className?
     </span>
   );
 }
-
-/** The Fairmark answer-box tick, used as a separator on the tape. */
-export function TickBox({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" className={cn("inline-block size-[0.7em] align-[-0.02em]", className)} aria-hidden>
-      <rect x="1.5" y="1.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="m5.6 10.4 2.9 2.9 5.9-6.6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}

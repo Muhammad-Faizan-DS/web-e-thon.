@@ -666,7 +666,7 @@ describe("SecureExam HTTP API", () => {
       .toMatchObject({ status: "used", key: null });
     const monitor = await request(quiz.exam + "/monitor", { cookie: examiner });
     expect(monitor, JSON.stringify(monitor)).toMatchObject({ status: 200, data: { attempts: [expect.objectContaining({ id: started.data.id })] } });
-    expect((await request(`/api/exams/${quiz.examId}/collusion`, { cookie: examiner })).status).toBe(200);
+    expect((await request(`/api/exams/${quiz.examId}/analytics/collusion`, { cookie: examiner })).status).toBe(200);
     const audit = await request("/api/audit", { cookie: admin });
     expect(audit.data.map(({ action }: { action: string }) => action)).toEqual(expect.arrayContaining(["exam_published", "candidates_enrolled"]));
 
@@ -1292,7 +1292,7 @@ describe("SecureExam HTTP API", () => {
     expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe("%PDF");
 
     // Every analytics view and export belongs to the exam's own examiner only.
-    for (const path of ["/analytics", "/analytics/items", "/analytics/collusion", "/collusion", "/analytics/fairness", "/analytics/export/moodle.csv", "/report/pdf"]) {
+    for (const path of ["/analytics", "/analytics/items", "/analytics/collusion", "/analytics/fairness", "/analytics/export/moodle.csv", "/report/pdf"]) {
       for (const cookie of [otherExaminer, admin, cookies[0]]) expectCode(await request(draft.exam + path, { cookie }), 403, "FORBIDDEN");
     }
   }, 120_000);

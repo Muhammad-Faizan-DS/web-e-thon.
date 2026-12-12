@@ -101,7 +101,6 @@ export const keysInput = z.object({
   enrollmentIds: z.array(id).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "Use each enrollment once."),
 }).strict();
 
-export const empty = z.object({}).strict();
 const deviceCheck = z.boolean();
 const cameraReady = z.boolean().optional();
 const session = z.object({ sessionId: id }).strict();
