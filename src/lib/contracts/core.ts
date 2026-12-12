@@ -60,7 +60,23 @@ export const examInput = z.object({
   totalMarks: z.number().int().positive().max(200_000),
   settings,
 }).strict();
-export const examPatch = examInput.partial().extend({ id }).strict();
+/**
+ * Edits send only the fields that change. Built without the create defaults: in Zod 4 a `.default()` still fills an
+ * omitted field inside `.partial()`, which would reset type, course and instructions and make a window-only extension
+ * look like a full edit (refused once candidates have started).
+ */
+export const examPatch = z.object({
+  id,
+  title: examInput.shape.title.optional(),
+  examType: examType.optional(),
+  course: course.optional(),
+  instructions: z.string().trim().max(16_000).optional(),
+  startsAt: examInput.shape.startsAt.optional(),
+  endsAt: examInput.shape.endsAt.optional(),
+  durationMin: examInput.shape.durationMin.optional(),
+  totalMarks: examInput.shape.totalMarks.optional(),
+  settings: settings.optional(),
+}).strict();
 
 const accommodations = { timeMultiplier: z.number().min(1).max(2).default(1), allowPaste: z.boolean().default(false) };
 /** A class section such as "BSCS-5A": trimmed, single-spaced and upper-case, so "bscs-5a" and "BSCS-5A" are one section. */
