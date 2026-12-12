@@ -1689,4 +1689,112 @@ describe("SecureExam HTTP API", () => {
     const log = (await request("/api/audit", { cookie: examiner })).data as Array<{ action: string; entityId: string }>;
     expect(log.filter(({ entityId }) => entityId === examId).map(({ action }) => action)).toEqual(expect.arrayContaining(["exam_published", "exam_unpublished"]));
   }, 90_000);
+
+  it("exam builder: sections and their questions stay owner-only, type-safe, ordered and audited, and freeze once candidates start", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(logs); });
+    const examiner = await login("examiner");
+    const otherExaminer = await login("examiner2");
+    const admin = await login("admin");
+    const candidate = await login("candidate2");
+    const draft = await createDraft(examiner, { title: "Builder exam", totalMarks: 6, settings: { integrityMode: "standard", sequentialReveal: false } });
+    const s = draft.exam + "/sections";
+    const send = (path: string, method: string, data?: object, cookie = examiner) => request(path, { cookie, method, data });
+    const list = async () => (await request(s, { cookie: examiner })).data as Array<{ id: string; title: string; position: number; questionIds: string[] }>;
+    const mcq = (text: string, marks = 1) => ({ type: "single", text, topic: "Logic", difficulty: 1, marks,
+      options: [{ id: "a", text: "yes", isCorrect: true }, { id: "b", text: "no", isCorrect: false }] });
+    const written = { type: "written", text: "Explain your answer.", topic: "Logic", difficulty: 1, marks: 2 };
+
+    // Only the exam's examiner reaches its sections.
+    for (const cookie of [otherExaminer, admin, candidate]) expect((await request(s, { cookie })).status).toBe(403);
+    expectCode(await send(s, "POST", { title: "Intruder" }, otherExaminer), 403, "FORBIDDEN");
+    expectCode(await send(s, "POST", { title: " " }), 400, "VALIDATION_ERROR");
+
+    // Sections are numbered in order of creation; a section from another exam is not found here.
+    const sectionA = draft.sectionId;
+    const sectionB = (await send(s, "POST", { title: "B — Written", allowedTypes: ["written"] })).data.id as string;
+    const sectionC = (await send(s, "POST", { title: "C — Spare" })).data.id as string;
+    expect((await list()).map(({ id, position }) => [id, position])).toEqual([[sectionA, 1], [sectionB, 2], [sectionC, 3]]);
+    const elsewhere = await createDraft(otherExaminer, { title: "Someone else's exam", totalMarks: 1, settings: {} });
+    expectCode(await send(s, "PATCH", { id: elsewhere.sectionId, title: "Taken" }), 404, "SECTION_NOT_FOUND");
+    expectCode(await request(`${s}/${elsewhere.sectionId}/questions`, { cookie: examiner }), 404, "SECTION_NOT_FOUND");
+    expectCode(await send(`${s}?sectionId=${elsewhere.sectionId}`, "DELETE"), 404, "SECTION_NOT_FOUND");
+    expectCode(await send(s, "PATCH", { id: sectionA }), 400, "VALIDATION_ERROR"); // nothing to change
+
+    // Questions must fit the section's types and be well formed.
+    const questionsA = `${s}/${sectionA}/questions`;
+    const questionsB = `${s}/${sectionB}/questions`;
+    expectCode(await send(questionsA, "POST", { ...mcq("Broken"), options: [{ id: "a", text: "only", isCorrect: true }] }), 400, "VALIDATION_ERROR");
+    expectCode(await send(questionsB, "POST", mcq("Wrong section")), 400, "SECTION_TYPE_CONFLICT");
+    const ids: string[] = [];
+    for (const text of ["Q1", "Q2", "Q3"]) {
+      const made = await send(questionsA, "POST", mcq(text));
+      expect(made.status).toBe(201);
+      ids.push(made.data.id);
+    }
+    expect((await send(questionsB, "POST", written)).status).toBe(201);
+    expect((await request(questionsA, { cookie: examiner })).data.map(({ text, position, course }: { text: string; position: number; course: string }) => [text, position, course]))
+      .toEqual([["Q1", 1, ""], ["Q2", 2, ""], ["Q3", 3, ""]]);
+
+    // Restricting a section's types is refused while other types are in it, and nothing else in that edit is kept.
+    expectCode(await send(s, "PATCH", { id: sectionA, title: "A — Written only", allowedTypes: ["written"] }), 409, "SECTION_TYPE_CONFLICT");
+    expect((await list())[0].title).toBe("Section A");
+    expect((await send(s, "PATCH", { id: sectionA, title: "A — Choices", allowedTypes: ["single", "multi"] })).status).toBe(200);
+
+    // Editing a question used only here changes it in place; a type outside the section is refused.
+    const edited = await send(questionsA, "PATCH", { id: ids[0], question: mcq("Q1 (edited)") });
+    expect(edited).toMatchObject({ status: 200, data: { id: ids[0] } });
+    expectCode(await send(questionsA, "PATCH", { id: ids[0], question: written }), 400, "SECTION_TYPE_CONFLICT");
+    expectCode(await send(questionsB, "PATCH", { id: ids[0], question: written }), 404, "QUESTION_NOT_IN_SECTION");
+
+    // Removing a question takes it off this exam only once.
+    expect(await send(`${questionsA}?questionId=${ids[2]}`, "DELETE")).toMatchObject({ status: 200, data: { removed: true } });
+    expectCode(await send(`${questionsA}?questionId=${ids[2]}`, "DELETE"), 404, "QUESTION_NOT_IN_SECTION");
+    expect((await request(questionsA, { cookie: examiner })).data.map(({ text }: { text: string }) => text)).toEqual(["Q1 (edited)", "Q2"]);
+
+    // A pasted import into a typed section lists the questions of the wrong type as errors.
+    const pasted = await send(`${s}/${sectionB}/import`, "POST", { format: "text", content: "1. 2 + 2 = ?\nA. 4\nB. 5\nAnswer: A\nTopic: Logic" });
+    expect(pasted).toMatchObject({ status: 200, data: { imported: 0, valid: [], errors: [{ message: "B — Written accepts written questions only." }] } });
+
+    // Per-section draws and marks shape the paper the checklist checks: A draws 1 of 2 at 4 marks, B gives its 2 marks.
+    const checklist = async () => (await request(draft.exam + "/checklist", { cookie: examiner })).data;
+    expect((await checklist()).issues).toContain("C — Spare has no questions.");
+    expect((await send(`${s}?sectionId=${sectionC}`, "DELETE")).data).toEqual({ id: sectionC, deleted: true });
+    expect((await send(s, "PATCH", { id: sectionA, blueprint: [{ topic: "Logic", difficulty: 1, count: 1 }], marksPerQuestion: 4 })).status).toBe(200);
+    expect(await checklist()).toMatchObject({ canPublish: true, issues: [], paper: { questions: 2, marks: 6, totalMarks: 6 } });
+
+    // Deleting a section removes its questions from the exam and renumbers the rest.
+    const reordered = await send(s + "/reorder", "PATCH", { sectionIds: [sectionB, sectionA] });
+    expect(reordered.data.map(({ id, position }: { id: string; position: number }) => [id, position])).toEqual([[sectionB, 1], [sectionA, 2]]);
+    expectCode(await send(s + "/reorder", "PATCH", { sectionIds: [sectionB, sectionA, sectionC] }), 400, "INVALID_SECTION_ORDER");
+    const extra = (await send(s, "POST", { title: "D — Draft" })).data.id as string;
+    expect((await send(`${s}/${extra}/questions`, "POST", mcq("Temporary"))).status).toBe(201);
+    expect((await send(`${s}?sectionId=${sectionB}`, "DELETE")).status).toBe(200);
+    expect((await list()).map(({ id, position }) => [id, position])).toEqual([[sectionA, 1], [extra, 2]]);
+    expect((await send(`${s}?sectionId=${extra}`, "DELETE")).status).toBe(200);
+    expect((await request("/api/exams?id=" + draft.examId, { cookie: examiner })).data.questionIds).toHaveLength(2);
+    expect((await send(questionsB, "GET")).status).toBe(404);
+
+    // Once published, a builder change must keep the exam publishable: an empty new section is refused and not kept.
+    expect((await checklist()).issues).toEqual(["Every possible paper must total 6 marks. The current range is 4–4."]); // B's 2 marks went with it
+    expect((await send("/api/exams", "PATCH", { id: draft.examId, totalMarks: 4 })).status).toBe(200);
+    expect((await send(draft.exam + "/publish", "POST")).status).toBe(200);
+    expectCode(await send(s, "POST", { title: "E — Empty" }), 409, "PUBLISH_CHECKLIST_FAILED");
+    expect(await list()).toHaveLength(1);
+
+    // After a candidate starts, sections and questions are read-only.
+    const enrolled = await send(draft.exam + "/enrollments", "POST", { candidates: [{ candidateId: identities.candidate2 }] });
+    const started = await send(draft.exam + "/attempts", "POST", { deviceCheck: true, key: enrolled.data[0].key }, candidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    expectCode(await send(s, "POST", { title: "Late" }), 409, "EXAM_FROZEN");
+    expectCode(await send(s, "PATCH", { id: sectionA, shuffle: false }), 409, "EXAM_FROZEN");
+    expectCode(await send(s + "/reorder", "PATCH", { sectionIds: [sectionA] }), 409, "EXAM_FROZEN");
+    expectCode(await send(`${s}?sectionId=${sectionA}`, "DELETE"), 409, "EXAM_FROZEN");
+    expectCode(await send(questionsA, "PATCH", { id: ids[1], question: mcq("Too late") }), 409, "EXAM_FROZEN");
+    expectCode(await send(`${s}/${sectionA}/import`, "POST", { format: "text", content: "1. 1 = 1?\nA. yes\nB. no\nAnswer: A\nTopic: Logic", commit: true }), 409, "EXAM_FROZEN");
+    expect((await request(questionsA, { cookie: examiner })).data.map(({ text }: { text: string }) => text)).toEqual(["Q1 (edited)", "Q2"]);
+
+    const log = (await request("/api/audit", { cookie: examiner })).data as Array<{ action: string; entityId: string }>;
+    const actions = log.filter(({ entityId }) => entityId === draft.examId).map(({ action }) => action);
+    for (const action of ["section_created", "section_updated", "section_deleted"]) expect(actions).toContain(action);
+  }, 90_000);
 });
