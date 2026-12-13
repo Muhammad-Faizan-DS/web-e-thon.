@@ -90,6 +90,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Invite candidates by class section or individually; personal activation keys
 - Live monitor with command panel, announcements and read receipts
 - Grading, regrading, item analytics and collusion hints
+- Grading copilot: marking criteria per written question, and AI marking suggestions with quoted evidence that you edit and approve (opt-in per exam, names removed first; a demo replay works without a key)
 
 </td>
 <td width="33%" valign="top">
@@ -161,7 +162,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 | UI | **Tailwind CSS 4**, Radix primitives, lucide icons, Motion | Accessible building blocks with a custom design system |
 | Offline queue | **idb-keyval** (IndexedDB) | Durable pending saves across refreshes and outages |
 | PDF and QR | **@react-pdf/renderer**, **qrcode** | Server-side reports, no paid service |
-| AI questions | **Groq** free API (optional), **unpdf**, **yauzl** | Topic or slide/PDF/Word text to draft questions; off without a key |
+| AI questions and marking | **Groq** free API (optional), **unpdf**, **yauzl** | Topic or slide/PDF/Word text to draft questions; rubric-based marking suggestions; off without a key |
 | Imports | **papaparse**, **fast-xml-parser** + custom GIFT parser | CSV, JSON, Moodle XML and GIFT |
 | Camera *(optional)* | **@mediapipe/tasks-vision** BlazeFace, self-hosted | Runs on the device; no video upload |
 | Tests | **Vitest** | Unit tests and an HTTP integration suite against in-memory PostgreSQL |
@@ -297,7 +298,7 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 | `AUTH_URL` | | Pins one public origin for report links; otherwise the request host is used. |
 | `SEED_PASSWORD` | seed only | Password given to every demo account (12–72 characters). |
 | `SHOW_DEMO_ACCOUNTS` | | `1` turns on demo mode on a deployment (always on in development): demo shortcuts on `/login` and the admin's **Create test exams** and **Delete test exams** buttons. |
-| `GROQ_API_KEY` | | Turns on **Generate with AI** for examiners. A free key from console.groq.com; no billing needed. Leave unset to hide the feature. |
+| `GROQ_API_KEY` | | Turns on **Generate with AI** and live AI marking suggestions (each exam opts in) for examiners. A free key from console.groq.com; no billing needed. Leave unset to hide the feature. |
 | `GROQ_MODEL` | | Overrides the Groq model (default `openai/gpt-oss-120b`). If Groq retires the model, the server switches to another available one and logs it. |
 | `DEMO_PASSWORD` | | When set, the shortcuts also fill this password. Public demos only — leave unset for a real institution. |
 
@@ -383,7 +384,8 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | Privacy and Terms pages | (static) | `app/privacy`, `app/terms`, `components/legal/legal-page.tsx` |
 | Publishing and its checklist | `publishing.ts` | `workspaces/examiner.tsx` |
 | Question checker (answer giveaways, look-alikes) | `question-quality.ts` | `workspaces/question-quality.tsx` |
-| AI question generator (topic or file to questions) | `question-generator.ts`, `source-material.ts` (PDF, PPTX, DOCX, TXT text) | `workspaces/question-generator.tsx` |
+| AI question generator (topic or file to questions) | `question-generator.ts`, `source-material.ts` (PDF, PPTX, DOCX, TXT text), `ai-provider.ts` (Groq) | `workspaces/question-generator.tsx` |
+| Rubrics and grading copilot (AI marking suggestions) | `grading-copilot.ts`, `copilot-demo.ts` (fictional demo) | `workspaces/grading-copilot.tsx` |
 | Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
 | Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |
 | Demo test exams (one per scenario) | `test-exams.ts` | `administrator.tsx` → Activation keys |
@@ -472,7 +474,7 @@ Fairmark deploys as **one Vercel project** with a **Neon** database.
    ```bash
    DATABASE_URL=<neon url> SEED_PASSWORD=<demo password> AUTH_SECRET=<same secret as Vercel> pnpm db:seed
    ```
-2. **Environment** — in Vercel, set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET`; optionally `AUTH_URL`, `SHOW_DEMO_ACCOUNTS=1`, `DEMO_PASSWORD` and `GROQ_API_KEY` (for Generate with AI).
+2. **Environment** — in Vercel, set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET`; optionally `AUTH_URL`, `SHOW_DEMO_ACCOUNTS=1`, `DEMO_PASSWORD` and `GROQ_API_KEY` (for Generate with AI and AI marking suggestions).
 3. **Preview databases** — previews never use the production database. The Neon integration (Storage → your database → Projects → *Update Project Connection*) has *Create Database Branch For Deployment: Preview* on, so every preview deployment gets its own copy of the database. During a preview build, `scripts/preview-migrate.mjs` applies `db/migrations` to that copy. If `PRODUCTION_DB_ENDPOINT` (the production Neon endpoint id, set for Preview only) matches the preview's database, the build fails instead. When a PR is closed or merged, the **Delete preview database branch** workflow deletes its `preview/<git branch>` copy so Neon's free branch limit never fills up. That needs the repository secret `NEON_API_KEY`, and the production branch is never deleted. **Production is never migrated automatically.** Before merging a PR that adds a migration, run it from the browser: **Actions → Run production migrations → Run workflow**, type `migrate`, then Run. The run lists pending migrations, applies them and checks the database is up to date. It needs the repository secret `PRODUCTION_DATABASE_URL`, which is the `DATABASE_URL_UNPOOLED` value for the production (`main`) Neon branch. Locally, `DATABASE_URL=<url> pnpm db:migrate` does the same.
 4. **Deploy** from `main`. `vercel.json` schedules `/api/cron/finalize` daily; attempts are also finalized on every read, so nothing depends on it.
 5. **Health check** — `/api/health` returns `200 {"status":"ok"}` only when the database answers, all migrations are applied and the required settings exist.

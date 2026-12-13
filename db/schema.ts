@@ -312,3 +312,50 @@ export const loginThrottle = pgTable("login_throttle", {
   windowStartedAt: time("window_started_at").notNull().defaultNow(),
   lockedUntil: time("locked_until"),
 });
+
+/** Marking criteria for one written question in one exam (PRD §24.9). Editing makes a new version; the newest is current. */
+export type RubricCriterion = { id: string; label: string; points: number; guidance: string };
+export const rubrics = pgTable("rubrics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: uuid("exam_id").notNull().references(() => exams.id),
+  questionId: uuid("question_id").notNull().references(() => questions.id),
+  version: integer("version").notNull(),
+  criteria: jsonb("criteria").$type<RubricCriterion[]>().notNull(),
+  modelAnswer: text("model_answer").notNull().default(""),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.examId, t.questionId, t.version)]);
+
+/** Per-exam opt-in for sending pseudonymized written answers to the free AI provider. Off unless an examiner turns it on. */
+export const examAiSettings = pgTable("exam_ai_settings", {
+  examId: uuid("exam_id").primaryKey().references(() => exams.id),
+  gradingEnabled: boolean("grading_enabled").notNull().default(false),
+  updatedBy: uuid("updated_by").notNull().references(() => users.id),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+export type SuggestedCriterion = { criterionId: string; label: string; max: number; points: number; reason: string;
+  evidence: Array<{ start: number; end: number; text: string }> };
+/**
+ * A marking suggestion: a draft only. The examiner's decision is stored beside it (final, decided_by) and the mark itself
+ * goes through the normal grading action, so nothing here changes a score on its own.
+ */
+export const gradeSuggestions = pgTable("grade_suggestions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  attemptId: uuid("attempt_id").notNull(),
+  questionId: uuid("question_id").notNull(),
+  rubricId: uuid("rubric_id").notNull().references(() => rubrics.id),
+  source: text("source").$type<"live_ai" | "demo_replay">().notNull(),
+  model: text("model"),
+  criteria: jsonb("criteria").$type<SuggestedCriterion[]>().notNull(),
+  flags: jsonb("flags").$type<string[]>().notNull().default([]),
+  feedback: text("feedback").notNull().default(""),
+  status: text("status").$type<"draft" | "needs_review" | "approved">().notNull().default("draft"),
+  requestedBy: uuid("requested_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+  final: jsonb("final").$type<Array<{ criterionId: string; points: number }>>(),
+  reviewNote: text("review_note"),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  decidedAt: time("decided_at"),
+}, (t) => [index("grade_suggestions_answer_idx").on(t.attemptId, t.questionId, t.createdAt),
+  foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);

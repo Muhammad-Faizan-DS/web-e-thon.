@@ -3,6 +3,7 @@
 import { DataTable, Feedback, formatDate } from "./common";
 import { request, useAction, useResource } from "./client";
 import type { ExamDetail } from "./exam-builder";
+import { CopilotBox, CopilotSwitch, type Copilot } from "./grading-copilot";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -17,7 +18,9 @@ type Grading = {
 export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () => Promise<void> }) {
   const api = "/api/exams/" + exam.id;
   const grade = useResource<Grading>(api + "/grading");
-  const job = useAction(async () => { await Promise.all([grade.reload(), reload()]); });
+  const copilot = useResource<Copilot>(api + "/copilot");
+  const job = useAction(async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); });
+  const afterCopilot = async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); };
   const data = grade.data;
   return <section className="panel"><div className="section-row"><h2>Grading and results</h2>
     <button className="primary" disabled={job.busy || data?.published || !data?.windowEnded || Object.values(data.blockers).some(Boolean)}
@@ -25,6 +28,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
     <Feedback error={grade.error || job.error} pending={grade.pending} note={job.note} />
     {data && <><p className="muted">{data.published ? "Results are published." : data.windowEnded ? "Exam window closed." : "Results can be published after the exam window closes."}</p>
       <p>{data.blockers.ungraded} written to grade · {data.blockers.unreviewed} incidents to review · {data.blockers.inProgress} active · {data.blockers.pendingRequests} requests pending</p>
+      <CopilotSwitch examId={exam.id} copilot={copilot.data} reload={copilot.reload} />
       {!data.attempts.length && <p className="empty">No candidate submissions yet.</p>}
       {data.attempts.map((attempt) => <details key={attempt.id}><summary>{attempt.candidate} · {attempt.score === null ? "Grading pending" : `${attempt.score} / ${exam.totalMarks}`}</summary>
         {attempt.questions.map((item) => <article className="panel" key={item.qid}><h3>{item.position}. {item.text}</h3>
@@ -32,6 +36,9 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
           {item.type === "written" && <details><summary>Answer activity</summary>
             <DataTable headers={["Time", "Characters", "Activity"]} rows={[...(item.editTimeline ?? []).map((line) => [formatDate(line.at), line.chars, "Saved"]),
               ...item.blockedPastes.map((line) => [formatDate(line.at), line.meta?.chars ?? "—", line.type === "text_inserted" ? "Large insert without paste" : "Paste blocked"])]} /></details>}
+          {item.type === "written" && typeof item.response === "string" && item.response.trim() && copilot.data?.ready &&
+            <CopilotBox examId={exam.id} attemptId={attempt.id} qid={item.qid} marks={item.marks} answer={item.response} published={data.published}
+              copilot={copilot.data} reload={afterCopilot} />}
           {(data.published || item.type === "written") && <form className="compact" onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -41,7 +48,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
               : request(`/api/answers/${attempt.id}/${item.qid}/grade`, "PATCH", body), data.published ? "Result regraded." : "Marks saved.");
           }}><label>Marks<input required name="marks" type="number" step=".01" min="0" max={item.marks} defaultValue={item.awarded ?? ""} /></label>
             <label>Feedback<input name="feedback" defaultValue={item.feedback ?? ""} /></label>
-            {data.published && <label>Regrade reason<input name="reason" required minLength={3} /></label>}<button disabled={job.busy}>{data.published ? "Regrade" : "Save marks"}</button></form>}
+            {data.published && <label>Regrade reason<input name="reason" required minLength={3} /></label>}<button disabled={job.busy}>{data.published ? "Regrade" : "Save marks by hand"}</button></form>}
         </article>)}
       </details>)}</>}
   </section>;

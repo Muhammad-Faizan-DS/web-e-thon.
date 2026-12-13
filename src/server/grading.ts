@@ -139,35 +139,40 @@ export async function gradingQueue(examinerId: string, examId: string) {
   });
 }
 
-export async function gradeAnswer(actorId: string, attemptId: string, qid: string, input: { marks: number; feedback: string; reason?: string }, examId?: string) {
-  return database().transaction(async (tx) => {
-    const [ref] = await tx.select({ examId: attempts.examId }).from(attempts).where(eq(attempts.id, attemptId));
-    if (!ref || (examId && examId !== ref.examId)) fail(403, "FORBIDDEN", "This attempt is unavailable.");
-    const exam = await ownedExam(tx, actorId, ref.examId);
-    if (Boolean(input.reason) !== exam.resultsPublished) {
-      fail(409, "REGRADE_REQUIRED", exam.resultsPublished ? "A reason is required to regrade a published result." : "Publish results before using regrade.");
-    }
-    const [attempt] = await tx.select().from(attempts).where(eq(attempts.id, attemptId)).for("update");
-    if (attempt.isSandbox || !["submitted", "auto_submitted", "graded"].includes(attempt.status)) {
-      fail(409, "ATTEMPT_NOT_GRADABLE", "Choose a submitted candidate attempt.");
-    }
-    const [question] = await tx.select().from(attemptQuestions).where(and(eq(attemptQuestions.attemptId, attemptId), eq(attemptQuestions.questionId, qid)));
-    if (!question || (!input.reason && question.type !== "written")) fail(400, "INVALID_QUESTION", "Choose a written question from this attempt.");
-    if (input.marks > question.marks) fail(400, "MARKS_OUT_OF_RANGE", `Enter at most ${question.marks} marks.`);
-    const [before] = await tx.select({ marks: answers.awardedCents, feedback: answers.feedback }).from(answers)
-      .where(and(eq(answers.attemptId, attemptId), eq(answers.questionId, qid)));
-    const updated = { awardedCents: Math.round(input.marks * 100), feedback: input.feedback, graderId: actorId };
-    await tx.insert(answers).values({ attemptId, questionId: qid, ...updated })
-      .onConflictDoUpdate({ target: [answers.attemptId, answers.questionId], set: updated });
-    const paper = await paperRows(tx, [attemptId]);
-    const marks = marksFor(attempt, paper);
-    const scoreCents = marks.some((value) => value === null) ? null : marks.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-    if (scoreCents !== null) await tx.update(attempts).set({ scoreCents, status: "graded" }).where(eq(attempts.id, attempt.id));
-    if (input.reason) await tx.insert(gradeNotices).values({ attemptId, questionId: qid });
-    await audit(tx, actorId, input.reason ? "answer_regraded" : "answer_graded", "attempt", attemptId,
-      { reason: input.reason, before, after: { questionId: qid, ...updated } });
-    return { qid, marks: input.marks, score: scoreCents === null ? null : scoreCents / 100 };
-  });
+export type GradeInput = { marks: number; feedback: string; reason?: string };
+
+export async function gradeAnswer(actorId: string, attemptId: string, qid: string, input: GradeInput, examId?: string) {
+  return database().transaction((tx) => gradeAnswerIn(tx, actorId, attemptId, qid, input, examId));
+}
+
+/** The one authorized way a mark is set (BR-01): ownership, regrade rules, bounds, score and audit. The copilot's approval uses it too. */
+export async function gradeAnswerIn(tx: Tx, actorId: string, attemptId: string, qid: string, input: GradeInput, examId?: string) {
+  const [ref] = await tx.select({ examId: attempts.examId }).from(attempts).where(eq(attempts.id, attemptId));
+  if (!ref || (examId && examId !== ref.examId)) fail(403, "FORBIDDEN", "This attempt is unavailable.");
+  const exam = await ownedExam(tx, actorId, ref.examId);
+  if (Boolean(input.reason) !== exam.resultsPublished) {
+    fail(409, "REGRADE_REQUIRED", exam.resultsPublished ? "A reason is required to regrade a published result." : "Publish results before using regrade.");
+  }
+  const [attempt] = await tx.select().from(attempts).where(eq(attempts.id, attemptId)).for("update");
+  if (attempt.isSandbox || !["submitted", "auto_submitted", "graded"].includes(attempt.status)) {
+    fail(409, "ATTEMPT_NOT_GRADABLE", "Choose a submitted candidate attempt.");
+  }
+  const [question] = await tx.select().from(attemptQuestions).where(and(eq(attemptQuestions.attemptId, attemptId), eq(attemptQuestions.questionId, qid)));
+  if (!question || (!input.reason && question.type !== "written")) fail(400, "INVALID_QUESTION", "Choose a written question from this attempt.");
+  if (input.marks > question.marks) fail(400, "MARKS_OUT_OF_RANGE", `Enter at most ${question.marks} marks.`);
+  const [before] = await tx.select({ marks: answers.awardedCents, feedback: answers.feedback }).from(answers)
+    .where(and(eq(answers.attemptId, attemptId), eq(answers.questionId, qid)));
+  const updated = { awardedCents: Math.round(input.marks * 100), feedback: input.feedback, graderId: actorId };
+  await tx.insert(answers).values({ attemptId, questionId: qid, ...updated })
+    .onConflictDoUpdate({ target: [answers.attemptId, answers.questionId], set: updated });
+  const paper = await paperRows(tx, [attemptId]);
+  const marks = marksFor(attempt, paper);
+  const scoreCents = marks.some((value) => value === null) ? null : marks.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  if (scoreCents !== null) await tx.update(attempts).set({ scoreCents, status: "graded" }).where(eq(attempts.id, attempt.id));
+  if (input.reason) await tx.insert(gradeNotices).values({ attemptId, questionId: qid });
+  await audit(tx, actorId, input.reason ? "answer_regraded" : "answer_graded", "attempt", attemptId,
+    { reason: input.reason, before, after: { questionId: qid, ...updated } });
+  return { qid, marks: input.marks, score: scoreCents === null ? null : scoreCents / 100 };
 }
 
 export async function publishResults(actorId: string, examId: string) {

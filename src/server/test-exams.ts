@@ -13,11 +13,12 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 import {
   activationKeys, announcementReads, announcements, answers, attemptQuestions, attempts, disputes, enrollments, examQuestions, examSections, exams,
-  gaps, gradeNotices, incidents, integrityEvents, questions, reattemptRequests, reports, snapshots, users,
+  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users,
 } from "../../db/schema";
 import { settings, type BlueprintCell, type ExamSettings, type ExamType } from "@/lib/contracts/core";
 import { audit } from "./admin";
 import { database } from "./database";
+import { copilotTablesReady, seedCopilotDemo } from "./copilot-demo";
 import { fail } from "./errors";
 import { activationKeyFor, displayKey, hashKey } from "./paper";
 
@@ -189,6 +190,11 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
       await tx.insert(activationKeys).values({ id, enrollmentId: enrollment.id, keyHash: hashKey(key), hint: key.slice(-2) });
       created.push({ examId: exam.id, title, key: displayKey(key), test: plan.test });
     }
+    // The grading copilot demo needs the copilot's tables (migration 0008); without them it is skipped.
+    if (!cameraOnly && await copilotTablesReady(tx)) {
+      const exam = await seedCopilotDemo(tx, examiner.id, [candidate.id]);
+      created.push({ examId: exam.id, title: exam.title, key: null, test: "Closed exam with a submitted written answer: open Grading and press Suggest marks." });
+    }
     if (actorId) await audit(tx, actorId, "test_exams_created", "user", candidate.id, { after: { exams: created.length, cameraOnly } });
     return created;
   });
@@ -208,11 +214,13 @@ export function deleteTestExams(actorId: string) {
     const examIds = found.map(({ id }) => id);
     if (!examIds.length) return { deleted: 0 };
     const attemptIds = (await tx.select({ id: attempts.id }).from(attempts).where(inArray(attempts.examId, examIds))).map(({ id }) => id);
+    const copilot = await copilotTablesReady(tx);
     if (attemptIds.length) {
       const eventIds = (await tx.select({ id: integrityEvents.id }).from(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds))).map(({ id }) => id);
       if (eventIds.length) await tx.delete(snapshots).where(inArray(snapshots.eventId, eventIds));
       await tx.delete(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds));
       for (const table of [incidents, answers, gradeNotices, reports, gaps, reattemptRequests]) await tx.delete(table).where(inArray(table.attemptId, attemptIds));
+      if (copilot) await tx.delete(gradeSuggestions).where(inArray(gradeSuggestions.attemptId, attemptIds));
       await tx.delete(attemptQuestions).where(inArray(attemptQuestions.attemptId, attemptIds));
       await tx.delete(attempts).where(inArray(attempts.id, attemptIds));
     }
@@ -223,6 +231,10 @@ export function deleteTestExams(actorId: string) {
     const enrollmentIds = (await tx.select({ id: enrollments.id }).from(enrollments).where(inArray(enrollments.examId, examIds))).map(({ id }) => id);
     if (enrollmentIds.length) await tx.delete(activationKeys).where(inArray(activationKeys.enrollmentId, enrollmentIds));
     await tx.delete(enrollments).where(inArray(enrollments.examId, examIds));
+    if (copilot) {
+      await tx.delete(rubrics).where(inArray(rubrics.examId, examIds));
+      await tx.delete(examAiSettings).where(inArray(examAiSettings.examId, examIds));
+    }
     await tx.delete(examQuestions).where(inArray(examQuestions.examId, examIds));
     await tx.delete(examSections).where(inArray(examSections.examId, examIds));
     await tx.delete(exams).where(inArray(exams.id, examIds));

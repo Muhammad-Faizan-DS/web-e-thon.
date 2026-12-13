@@ -6,6 +6,7 @@ import { settings, type AnswerResponse, type BlueprintCell, type ExamSettings, t
 import { database, type Tx } from "../src/server/database";
 import { activationKeyFor, displayKey, drawPaper, hashKey, type PaperQuestion } from "../src/server/paper";
 import { objectiveMarksCents } from "../src/server/grading";
+import { seedCopilotDemo } from "../src/server/copilot-demo";
 
 const topics = ["Arithmetic", "Algebra", "Data literacy", "Logic"];
 const difficulties = [1, 2, 3] as const;
@@ -198,6 +199,13 @@ async function seed() {
         await tx.insert(activationKeys).values(issued);
       }
       return firstKey;
+    });
+    // Grading copilot demo (PRD §24.9): a closed exam with three fictional written answers waiting to be marked.
+    await db.transaction(async (tx) => {
+      const rows = await tx.select({ id: users.id, email: users.email }).from(users)
+        .where(inArray(users.email, ["examiner@example.test", ...candidateEmails.slice(0, 3)]));
+      const idOf = (email: string) => rows.find((row) => row.email === email)!.id;
+      await seedCopilotDemo(tx, idOf("examiner@example.test"), candidateEmails.slice(0, 3).map(idOf));
     });
     console.log("Development fixtures are ready.", demoKey ? "Live exam key for candidate@example.test: " + demoKey : "Use the examiner workspace to issue any needed activation keys.");
   } finally {

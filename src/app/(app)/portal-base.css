@@ -169,6 +169,37 @@
 :where(.portal-root) .generated-options li[data-correct=true]{background:var(--mint-soft);color:var(--mint-ink);font-weight:600}
 :where(.portal-root) .generated-options li[data-correct=true]::before{content:"Right answer · ";font-weight:500}
 @media (max-width:700px){:where(.portal-root) .generator-row{grid-template-columns:1fr}}
+/* Grading copilot (PRD §24.9): a draft beside the answer; the examiner's decision is the mark. */
+:where(.portal-root) .copilot-switch{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+:where(.portal-root) .copilot-switch label{font-weight:600;display:flex;gap:8px;align-items:center}
+:where(.portal-root) .copilot-switch .muted{margin:6px 0 0}
+:where(.portal-root) .copilot{margin-top:12px;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+:where(.portal-root) .copilot h4{margin:0;font-size:1rem}
+:where(.portal-root) .copilot-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+:where(.portal-root) .copilot-head h4{margin-right:auto}
+:where(.portal-root) .copilot-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 8px}
+:where(.portal-root) .copilot-source{padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .copilot-source[data-source=demo_replay]{background:var(--lilac-soft);color:var(--lilac-ink)}
+:where(.portal-root) .copilot-flags{margin:0 0 8px;padding:8px 12px 8px 28px;border-radius:8px;background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .copilot-answer{margin:8px 0;padding:10px 14px;border-left:4px solid var(--line);background:var(--surface-2);border-radius:0 8px 8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+:where(.portal-root) .copilot-answer mark{background:var(--sun-soft);color:inherit;box-shadow:0 0 0 2px var(--sun-ink);border-radius:3px;padding:0 1px}
+:where(.portal-root) .copilot-criteria{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
+:where(.portal-root) .copilot-criteria button{display:grid;grid-template-columns:1fr auto;gap:4px 12px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-weight:400;min-height:0}
+:where(.portal-root) .copilot-criteria button[aria-pressed=true]{box-shadow:0 0 0 2px var(--mint-ink) inset;background:var(--mint-soft)}
+:where(.portal-root) .copilot-criterion-label{font-weight:600}
+:where(.portal-root) .copilot-points{white-space:nowrap}
+:where(.portal-root) .copilot-reason,:where(.portal-root) .copilot-evidence{grid-column:1/-1}
+:where(.portal-root) .copilot-evidence q{display:inline-block;margin-right:8px;font-style:italic}
+:where(.portal-root) .copilot-edit{display:flex;gap:8px;align-items:center;margin:6px 0 0 12px;font-size:.9rem}
+:where(.portal-root) .copilot-edit input{width:6rem}
+:where(.portal-root) .copilot-actions{display:grid;gap:8px}
+:where(.portal-root) .copilot-decision{padding:8px 12px;border-radius:8px;background:var(--mint-soft);color:var(--mint-ink);font-weight:600}
+:where(.portal-root) .rubric-editor{display:grid;gap:10px}
+:where(.portal-root) .rubric-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px;margin:0}
+:where(.portal-root) .rubric-row .rubric-guidance{grid-column:1/-1}
+:where(.portal-root) .warning-text{color:var(--sun-ink);font-weight:600}
+@media (prefers-reduced-motion:no-preference){:where(.portal-root) .copilot-answer mark{transition:box-shadow .15s}}
+@media (max-width:700px){:where(.portal-root) .rubric-row{grid-template-columns:1fr}}
 /* Question checker (PRD §6.6): advisory, so sun not coral. */
 :where(.portal-root) .question-list>li small.quality-flag{color:var(--sun-ink);background:var(--sun-soft);border-radius:6px;padding:3px 8px;width:fit-content}
 :where(.portal-root) .question-quality{margin-top:16px}

@@ -26,6 +26,11 @@ export default function Privacy() {
           <strong>Camera checks,</strong> only on exams that say so before you start: a face count is worked out in your browser, and three small
           still frames are sent when something needs a person to look. No video is recorded.
         </li>
+        <li>
+          <strong>AI marking suggestions,</strong> only on exams whose examiner turns them on: when the examiner asks for a suggestion, that one
+          written answer is sent to Groq&apos;s AI service with your name, email addresses and phone numbers removed. The suggestion is a draft
+          your examiner checks; your mark is always their decision.
+        </li>
         <li><strong>An audit log</strong> of administrative actions such as grading changes, so every decision can be traced.</li>
       </ul>
       <h2>Who can see it</h2>
