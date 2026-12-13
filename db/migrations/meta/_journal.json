@@ -85,6 +85,13 @@
       "when": 1797179422082,
       "tag": "0011_course_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797196669669,
+      "tag": "0012_incident_inquiry",
+      "breakpoints": true
     }
   ]
 }

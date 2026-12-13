@@ -376,7 +376,7 @@ export const vivaSettings = pgTable("viva_settings", {
 
 export const vivaSessions = pgTable("viva_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
-  attemptId: uuid("attempt_id").notNull().unique(),
+  attemptId: uuid("attempt_id").notNull(),
   questionId: uuid("question_id").notNull(),
   status: text("status").$type<"open" | "completed">().notNull().default("open"),
   createdAt: time("created_at").notNull().defaultNow(),
@@ -386,13 +386,21 @@ export const vivaSessions = pgTable("viva_sessions", {
   reviewNote: text("review_note"),
   reviewedBy: uuid("reviewed_by").references(() => users.id),
   reviewedAt: time("reviewed_at"),
-}, (t) => [foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
+  /**
+   * "Ask, don't accuse": set when the examiner asked about an integrity incident instead of deciding on the signals alone.
+   * One question thread per incident; the exam-wide viva (incident_id null) stays one per attempt.
+   */
+  incidentId: uuid("incident_id").unique().references(() => incidents.id),
+  requestedBy: uuid("requested_by").references(() => users.id),
+}, (t) => [foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] }),
+  uniqueIndex("viva_sessions_exam_viva_unique").on(t.attemptId).where(sql`${t.incidentId} is null`)]);
 
 export const vivaTurns = pgTable("viva_turns", {
   sessionId: uuid("session_id").notNull().references(() => vivaSessions.id),
   turn: integer("turn").notNull(),
   question: text("question").notNull(),
-  source: text("source").$type<"live_ai" | "prepared">().notNull(),
+  /** "examiner": the examiner wrote this question themselves (incident inquiries). */
+  source: text("source").$type<"live_ai" | "prepared" | "examiner">().notNull(),
   model: text("model"),
   askedAt: time("asked_at").notNull().defaultNow(),
   answer: text("answer"),

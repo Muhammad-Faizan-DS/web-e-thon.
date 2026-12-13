@@ -9,22 +9,24 @@
  *   the candidate's answer and their replies, with names, emails and phone numbers removed. No rubric, no marks.
  * - Without a key, or when the AI fails or replies badly, prepared questions keep the viva usable; each turn is labelled.
  */
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { answers, attemptQuestions, attempts, examQuestions, exams, questions, users, vivaSessions, vivaSettings, vivaTurns } from "../../db/schema";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { answers, attemptQuestions, attempts, examQuestions, exams, incidents, questions, users, vivaSessions, vivaSettings, vivaTurns } from "../../db/schema";
 import { audit } from "./admin";
+import type { Actor } from "./auth";
 import { chat, groqKey } from "./ai-provider";
 import { DEMO_QUESTION } from "./copilot-demo";
 import { database, type Tx } from "./database";
 import { ApiError, fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
 import { pseudonymize } from "./grading-copilot";
+import { notify } from "./notifications";
 
 export const VIVA_TURNS = 2;
-type Source = "live_ai" | "prepared";
+type Source = "live_ai" | "prepared" | "examiner";
 
-function missingTable(error: unknown) {
+function missingTable(error: unknown, codes = ["42P01"]) {
   const value = error as { code?: string; cause?: { code?: string } } | null;
-  return value?.code === "42P01" || value?.cause?.code === "42P01";
+  return codes.includes(value?.code ?? "") || codes.includes(value?.cause?.code ?? "");
 }
 async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (error) {
@@ -120,13 +122,19 @@ async function loadTurns(db: Db, sessionId: string) {
   return db.select().from(vivaTurns).where(eq(vivaTurns.sessionId, sessionId)).orderBy(asc(vivaTurns.turn));
 }
 
-/** Everything about one candidate's viva, checked against the attempt's owner. */
-async function candidateContext(db: Db, candidateId: string, attemptId: string) {
+/** The candidate's own attempt with its exam title; anyone else's is refused. */
+async function ownAttempt(db: Db, candidateId: string, attemptId: string) {
   const [row] = await db.select({ attempt: attempts, title: exams.title, published: exams.resultsPublished, candidate: users.name })
     .from(attempts).innerJoin(exams, eq(exams.id, attempts.examId)).innerJoin(users, eq(users.id, attempts.candidateId)).where(eq(attempts.id, attemptId));
   if (!row || row.attempt.candidateId !== candidateId) fail(403, "FORBIDDEN", "This attempt is unavailable.");
+  return row;
+}
+
+/** Everything about one candidate's exam-wide viva, checked against the attempt's owner. */
+async function candidateContext(db: Db, candidateId: string, attemptId: string) {
+  const row = await ownAttempt(db, candidateId, attemptId);
   const [setting] = await db.select().from(vivaSettings).where(eq(vivaSettings.examId, row.attempt.examId));
-  const [session] = await db.select().from(vivaSessions).where(eq(vivaSessions.attemptId, attemptId));
+  const [session] = await db.select().from(vivaSessions).where(and(eq(vivaSessions.attemptId, attemptId), isNull(vivaSessions.incidentId)));
   const target = session
     ? (await vivaTarget(db, attemptId, session.questionId))
     : row.attempt.isSandbox || !gradable.includes(row.attempt.status) ? undefined : await vivaTarget(db, attemptId, setting?.questionId ?? null);
@@ -135,13 +143,33 @@ async function candidateContext(db: Db, candidateId: string, attemptId: string) 
   else if (!setting?.enabled) reason = "This exam has no viva.";
   else if (!target) reason = "There is no written answer to talk about.";
   else if (row.published) reason = "The viva closed when results were published.";
-  return { ...row, setting, session, target, reason };
+  return { ...row, kind: "viva" as const, setting, session, target, reason };
 }
 
-function view(context: Awaited<ReturnType<typeof candidateContext>>, turns: Awaited<ReturnType<typeof loadTurns>>) {
+/**
+ * One question thread the examiner opened from an integrity incident ("Ask, don't accuse"), checked against the
+ * attempt's owner. It closes once the examiner decides the incident or results are published.
+ */
+async function inquiryContext(db: Db, candidateId: string, sessionId: string) {
+  const [found] = await db.select({ session: vivaSessions, reviewStatus: incidents.reviewStatus }).from(vivaSessions)
+    .innerJoin(incidents, eq(incidents.id, vivaSessions.incidentId)).where(eq(vivaSessions.id, sessionId));
+  if (!found) fail(403, "FORBIDDEN", "This question is unavailable.");
+  const row = await ownAttempt(db, candidateId, found.session.attemptId);
+  const target = await vivaTarget(db, row.attempt.id, found.session.questionId);
+  let reason: string | null = null;
+  if (row.published) reason = "This question closed when results were published.";
+  else if (found.reviewStatus !== "unreviewed") reason = "Your examiner has finished their review, so this question is closed.";
+  return { ...row, kind: "inquiry" as const, session: found.session as typeof found.session | undefined,
+    target: target?.qid === found.session.questionId ? target : undefined, reason };
+}
+
+type Context = Awaited<ReturnType<typeof candidateContext>> | Awaited<ReturnType<typeof inquiryContext>>;
+
+function view(context: Context, turns: Awaited<ReturnType<typeof loadTurns>>) {
   const open = !context.reason && context.session?.status !== "completed";
   const current = turns.find((turn) => turn.answer === null);
   return {
+    kind: context.kind, sessionId: context.session?.id ?? null, attemptId: context.attempt.id,
     available: !context.reason || Boolean(context.session), canAnswer: open && Boolean(context.session), reason: context.reason,
     examTitle: context.title, question: context.target?.text ?? null, answer: context.target?.answer ?? null,
     status: context.session ? context.session.status : "not_started" as const, maxTurns: VIVA_TURNS,
@@ -179,54 +207,90 @@ export function startViva(candidateId: string, attemptId: string, fetcher: typeo
   });
 }
 
-/** Stores the reply to the current turn, then asks the follow-up when useful or closes the viva. */
+/**
+ * Stores the reply to the current turn, then asks the follow-up when useful or closes the session. Returns the view
+ * unchanged when the same reply is sent again (double click, lost response), else null once the reply is stored.
+ */
+async function recordReply(db: Db, context: Context, candidateId: string, turn: number, reply: string, fetcher: typeof fetch) {
+  if (!context.session) fail(409, "VIVA_NOT_STARTED", "Start the viva first.");
+  const turns = await loadTurns(db, context.session.id);
+  const asked = turns.find((item) => item.turn === turn);
+  if (!asked) fail(409, "TURN_NOT_ASKED", "That question has not been asked.");
+  if (asked.answer !== null) {
+    // A retry of the same reply (double click, lost response) is fine; a different reply to an answered turn is not.
+    if (normal(asked.answer) === normal(reply)) return view(context, turns);
+    fail(409, "TURN_ANSWERED", "You already answered this question. The page now shows the current one.");
+  }
+  if (context.reason || context.session.status === "completed") fail(409, "VIVA_CLOSED", context.reason ?? "This viva is finished.");
+  if (!context.target) fail(409, "VIVA_CLOSED", "There is no written answer to talk about.");
+  const history = [...turns.filter((item) => item.answer !== null).map((item) => ({ question: item.question, answer: item.answer! })),
+    { question: asked.question, answer: reply }];
+  const next = turn < VIVA_TURNS
+    ? await nextQuestion({ examQuestion: context.target.text, answer: context.target.answer, candidate: context.candidate }, history, fetcher)
+    : null;
+  await db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(vivaSessions).where(eq(vivaSessions.id, context.session!.id)).for("update");
+    const [fresh] = await tx.select().from(vivaTurns).where(and(eq(vivaTurns.sessionId, locked.id), eq(vivaTurns.turn, turn)));
+    if (fresh.answer !== null) return; // the same reply won a race; its result stands
+    const now = new Date();
+    await tx.update(vivaTurns).set({ answer: reply, answeredAt: now }).where(and(eq(vivaTurns.sessionId, locked.id), eq(vivaTurns.turn, turn)));
+    if (next) await tx.insert(vivaTurns).values({ sessionId: locked.id, turn: turn + 1, question: next.question, source: next.source, model: next.model });
+    else await tx.update(vivaSessions).set({ status: "completed", completedAt: now }).where(eq(vivaSessions.id, locked.id));
+    await audit(tx, candidateId, context.kind === "inquiry" ? "inquiry_answered" : "viva_answered", "attempt", context.attempt.id,
+      { after: { sessionId: locked.id, turn, chars: reply.length, completed: !next } });
+  });
+  return null;
+}
+
 export function answerViva(candidateId: string, attemptId: string, turn: number, reply: string, fetcher: typeof fetch = fetch) {
   return guarded(async () => {
     const db = database();
-    const context = await candidateContext(db, candidateId, attemptId);
-    if (!context.session) fail(409, "VIVA_NOT_STARTED", "Start the viva first.");
-    const turns = await loadTurns(db, context.session.id);
-    const asked = turns.find((item) => item.turn === turn);
-    if (!asked) fail(409, "TURN_NOT_ASKED", "That question has not been asked.");
-    if (asked.answer !== null) {
-      // A retry of the same reply (double click, lost response) is fine; a different reply to an answered turn is not.
-      if (normal(asked.answer) === normal(reply)) return view(context, turns);
-      fail(409, "TURN_ANSWERED", "You already answered this question. The page now shows the current one.");
-    }
-    if (context.reason || context.session.status === "completed") fail(409, "VIVA_CLOSED", context.reason ?? "This viva is finished.");
-    const history = [...turns.filter((item) => item.answer !== null).map((item) => ({ question: item.question, answer: item.answer! })),
-      { question: asked.question, answer: reply }];
-    const next = turn < VIVA_TURNS
-      ? await nextQuestion({ examQuestion: context.target!.text, answer: context.target!.answer, candidate: context.candidate }, history, fetcher)
-      : null;
-    await db.transaction(async (tx) => {
-      const [locked] = await tx.select().from(vivaSessions).where(eq(vivaSessions.id, context.session!.id)).for("update");
-      const [fresh] = await tx.select().from(vivaTurns).where(and(eq(vivaTurns.sessionId, locked.id), eq(vivaTurns.turn, turn)));
-      if (fresh.answer !== null) return; // the same reply won a race; its result stands
-      const now = new Date();
-      await tx.update(vivaTurns).set({ answer: reply, answeredAt: now }).where(and(eq(vivaTurns.sessionId, locked.id), eq(vivaTurns.turn, turn)));
-      if (next) await tx.insert(vivaTurns).values({ sessionId: locked.id, turn: turn + 1, question: next.question, source: next.source, model: next.model });
-      else await tx.update(vivaSessions).set({ status: "completed", completedAt: now }).where(eq(vivaSessions.id, locked.id));
-      await audit(tx, candidateId, "viva_answered", "attempt", attemptId, { after: { turn, chars: reply.length, completed: !next } });
-    });
-    return candidateViva(candidateId, attemptId);
+    return await recordReply(db, await candidateContext(db, candidateId, attemptId), candidateId, turn, reply, fetcher)
+      ?? candidateViva(candidateId, attemptId);
   });
 }
 
-/** Vivas waiting for this candidate (for the dashboard). Empty before the migration. */
+/** A question the examiner asked from an integrity incident, as the candidate sees it. */
+export function candidateInquiry(candidateId: string, sessionId: string) {
+  return guarded(async () => {
+    const db = database();
+    const context = await inquiryContext(db, candidateId, sessionId);
+    return view(context, await loadTurns(db, sessionId));
+  });
+}
+
+export function answerInquiry(candidateId: string, sessionId: string, turn: number, reply: string, fetcher: typeof fetch = fetch) {
+  return guarded(async () => {
+    const db = database();
+    return await recordReply(db, await inquiryContext(db, candidateId, sessionId), candidateId, turn, reply, fetcher)
+      ?? candidateInquiry(candidateId, sessionId);
+  });
+}
+
+/** Vivas and examiner questions waiting for this candidate (for the dashboard). Empty before the migration. */
 export async function candidateVivas(candidateId: string) {
   try {
     const db = database();
     const rows = await db.select({ attemptId: attempts.id, title: exams.title, preferred: vivaSettings.questionId, status: vivaSessions.status })
       .from(attempts).innerJoin(exams, eq(exams.id, attempts.examId))
       .innerJoin(vivaSettings, and(eq(vivaSettings.examId, attempts.examId), eq(vivaSettings.enabled, true)))
-      .leftJoin(vivaSessions, eq(vivaSessions.attemptId, attempts.id))
+      .leftJoin(vivaSessions, and(eq(vivaSessions.attemptId, attempts.id), isNull(vivaSessions.incidentId)))
       .where(and(eq(attempts.candidateId, candidateId), eq(attempts.isSandbox, false), inArray(attempts.status, ["submitted", "auto_submitted", "graded"]),
         eq(exams.resultsPublished, false))).orderBy(desc(attempts.submittedAt)).limit(20);
-    const waiting = [];
+    const waiting: Array<{ kind: "viva" | "inquiry"; attemptId: string; sessionId: string | null; title: string; started: boolean; href: string }> = [];
+    // Questions from the examiner come first: their review of the exam waits on them.
+    const asked = await db.select({ sessionId: vivaSessions.id, attemptId: attempts.id, title: exams.title,
+      answered: sql<number>`(select count(*)::int from viva_turns t where t.session_id = ${vivaSessions.id} and t.answer is not null)` })
+      .from(vivaSessions).innerJoin(attempts, eq(attempts.id, vivaSessions.attemptId)).innerJoin(exams, eq(exams.id, attempts.examId))
+      .innerJoin(incidents, eq(incidents.id, vivaSessions.incidentId))
+      .where(and(eq(attempts.candidateId, candidateId), isNotNull(vivaSessions.incidentId), eq(vivaSessions.status, "open"),
+        eq(incidents.reviewStatus, "unreviewed"), eq(exams.resultsPublished, false))).orderBy(desc(vivaSessions.createdAt)).limit(20);
+    for (const row of asked) waiting.push({ kind: "inquiry", attemptId: row.attemptId, sessionId: row.sessionId, title: row.title,
+      started: row.answered > 0, href: `/candidate/questions/${row.sessionId}` });
     for (const row of rows) {
       if (row.status === "completed") continue;
-      if (row.status || await vivaTarget(db, row.attemptId, row.preferred)) waiting.push({ attemptId: row.attemptId, title: row.title, started: Boolean(row.status) });
+      if (row.status || await vivaTarget(db, row.attemptId, row.preferred)) waiting.push({ kind: "viva", attemptId: row.attemptId, sessionId: null,
+        title: row.title, started: Boolean(row.status), href: `/candidate/viva/${row.attemptId}` });
     }
     return waiting;
   } catch (error) {
@@ -245,7 +309,7 @@ export async function examVivas(examinerId: string, examId: string) {
       const [setting] = await tx.select().from(vivaSettings).where(eq(vivaSettings.examId, exam.id));
       const sessions = await tx.select({ session: vivaSessions, reviewer: users.name }).from(vivaSessions)
         .innerJoin(attempts, eq(attempts.id, vivaSessions.attemptId)).leftJoin(users, eq(users.id, vivaSessions.reviewedBy))
-        .where(eq(attempts.examId, exam.id));
+        .where(and(eq(attempts.examId, exam.id), isNull(vivaSessions.incidentId)));
       const turns = sessions.length ? await tx.select().from(vivaTurns).where(inArray(vivaTurns.sessionId, sessions.map(({ session }) => session.id)))
         .orderBy(asc(vivaTurns.turn)) : [];
       const written = await tx.select({ id: questions.id, text: examQuestions.snapshot, type: questions.type }).from(examQuestions)
@@ -282,7 +346,7 @@ export function reviewViva(examinerId: string, examId: string, sessionId: string
   return guarded(() => database().transaction(async (tx) => {
     const exam = await ownedExam(tx, examinerId, examId);
     const [row] = await tx.select({ session: vivaSessions, examId: attempts.examId }).from(vivaSessions)
-      .innerJoin(attempts, eq(attempts.id, vivaSessions.attemptId)).where(eq(vivaSessions.id, sessionId));
+      .innerJoin(attempts, eq(attempts.id, vivaSessions.attemptId)).where(and(eq(vivaSessions.id, sessionId), isNull(vivaSessions.incidentId)));
     if (!row || row.examId !== exam.id) fail(404, "VIVA_NOT_FOUND", "That viva is not part of this exam.");
     if (row.session.status !== "completed") fail(409, "VIVA_OPEN", "Wait until the candidate finishes the viva.");
     await tx.update(vivaSessions).set({ reviewOutcome: input.outcome, reviewNote: input.note, reviewedBy: examinerId, reviewedAt: new Date() })
@@ -291,4 +355,87 @@ export function reviewViva(examinerId: string, examId: string, sessionId: string
       before: { outcome: row.session.reviewOutcome }, after: { sessionId, outcome: input.outcome } });
     return { id: sessionId, outcome: input.outcome };
   }));
+}
+
+// ── Ask, don't accuse ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Instead of deciding an integrity incident on signals alone, the examiner asks the candidate to explain one of their
+ * written answers. The examiner may write the first question; otherwise the server writes it (AI when allowed, else a
+ * prepared one) and may ask one follow-up. The transcript sits beside the incident; it decides nothing by itself and
+ * the incident's clear/confirm decision is unchanged. The candidate is told their examiner has a question while
+ * reviewing the exam: they are not told of the incident, and nothing in the wording accuses them.
+ */
+export function askAboutIncident(actor: Actor, incidentId: string, input: { qid: string; question?: string }, fetcher: typeof fetch = fetch) {
+  return guarded(async () => {
+    const db = database();
+    const [row] = await db.select({ incident: incidents, attempt: attempts, examinerId: exams.examinerId, published: exams.resultsPublished,
+      title: exams.title, candidate: users.name }).from(incidents)
+      .innerJoin(attempts, eq(attempts.id, incidents.attemptId)).innerJoin(exams, eq(exams.id, attempts.examId))
+      .innerJoin(users, eq(users.id, attempts.candidateId)).where(eq(incidents.id, incidentId));
+    if (!row) fail(404, "INCIDENT_NOT_FOUND", "Incident not found.");
+    if (actor.role === "examiner" && row.examinerId !== actor.id) fail(403, "FORBIDDEN", "This exam is unavailable.");
+    if (row.attempt.isSandbox) fail(403, "FORBIDDEN", "This incident is unavailable.");
+    if (row.published) fail(409, "RESULTS_PUBLISHED", "Ask before publishing results.");
+    if (row.incident.reviewStatus !== "unreviewed") fail(409, "INCIDENT_REVIEWED", "This incident has already been reviewed.");
+    if (!gradable.includes(row.attempt.status)) fail(409, "ATTEMPT_NOT_SUBMITTED", "Ask once the candidate has submitted the exam.");
+    const [existing] = await db.select({ id: vivaSessions.id }).from(vivaSessions).where(eq(vivaSessions.incidentId, incidentId));
+    if (existing) fail(409, "ALREADY_ASKED", "You already asked the candidate about this incident.");
+    const target = await vivaTarget(db, row.attempt.id, input.qid);
+    if (!target || target.qid !== input.qid) fail(400, "WRITTEN_ANSWER_REQUIRED", "Choose a written question the candidate answered.");
+    const first = input.question
+      ? { question: input.question, source: "examiner" as const, model: null }
+      : (await nextQuestion({ examQuestion: target.text, answer: target.answer, candidate: row.candidate }, [], fetcher))!;
+    const sessionId = await db.transaction(async (tx) => {
+      const [locked] = await tx.select({ reviewStatus: incidents.reviewStatus }).from(incidents).where(eq(incidents.id, incidentId)).for("update");
+      if (locked.reviewStatus !== "unreviewed") fail(409, "INCIDENT_REVIEWED", "This incident has already been reviewed.");
+      const [session] = await tx.insert(vivaSessions).values({ attemptId: row.attempt.id, questionId: target.qid, incidentId, requestedBy: actor.id })
+        .onConflictDoNothing().returning({ id: vivaSessions.id });
+      if (!session) fail(409, "ALREADY_ASKED", "You already asked the candidate about this incident.");
+      await tx.insert(vivaTurns).values({ sessionId: session.id, turn: 1, question: first.question, source: first.source, model: first.model });
+      await notify(tx, [row.attempt.candidateId], { kind: "inquiry", title: "Your examiner has a question about your answer",
+        body: `Before finishing their review of ${row.title}, your examiner would like you to explain your answer to question ${target.position} in your own words. There is no timer.`,
+        link: `/candidate/questions/${session.id}` });
+      await audit(tx, actor.id, "incident_question_asked", "incident", incidentId, { after: { sessionId: session.id, questionId: target.qid, source: first.source } });
+      return session.id;
+    });
+    const [inquiry] = (await incidentInquiries(db, [incidentId])).values();
+    return { id: sessionId, ...inquiry };
+  });
+}
+
+/** The question threads opened from these incidents, keyed by incident id (for the live monitor). Empty before the migration. */
+export async function incidentInquiries(db: Db, incidentIds: string[]) {
+  const result = new Map<string, { sessionId: string; status: "open" | "completed"; questionNumber: number; createdAt: Date; completedAt: Date | null;
+    turns: Array<{ turn: number; question: string; source: Source; answer: string | null; askedAt: Date; answeredAt: Date | null }> }>();
+  if (!incidentIds.length) return result;
+  try {
+    const sessions = await db.select({ session: vivaSessions, questionNumber: attemptQuestions.position }).from(vivaSessions)
+      .innerJoin(attemptQuestions, and(eq(attemptQuestions.attemptId, vivaSessions.attemptId), eq(attemptQuestions.questionId, vivaSessions.questionId)))
+      .where(inArray(vivaSessions.incidentId, incidentIds));
+    const turns = sessions.length ? await db.select().from(vivaTurns).where(inArray(vivaTurns.sessionId, sessions.map(({ session }) => session.id)))
+      .orderBy(asc(vivaTurns.turn)) : [];
+    for (const { session, questionNumber } of sessions) {
+      result.set(session.incidentId!, { sessionId: session.id, status: session.status, questionNumber, createdAt: session.createdAt, completedAt: session.completedAt,
+        turns: turns.filter((turn) => turn.sessionId === session.id).map(({ turn, question, source, answer, askedAt, answeredAt }) => ({ turn, question, source, answer, askedAt, answeredAt })) });
+    }
+  } catch (error) {
+    if (!missingTable(error, ["42P01", "42703"])) throw error; // before migration 0012 (no incident_id column)
+  }
+  return result;
+}
+
+/** The written questions each attempt answered: what the examiner may ask about. Flagged ones (seen in the incident) first. */
+export async function askableAnswers(db: Db, attemptIds: string[]) {
+  if (!attemptIds.length) return new Map<string, Array<{ qid: string; questionNumber: number }>>();
+  const rows = await db.select({ attemptId: attemptQuestions.attemptId, qid: attemptQuestions.questionId, questionNumber: attemptQuestions.position,
+    response: answers.response }).from(attemptQuestions)
+    .innerJoin(answers, and(eq(answers.attemptId, attemptQuestions.attemptId), eq(answers.questionId, attemptQuestions.questionId)))
+    .where(and(inArray(attemptQuestions.attemptId, attemptIds), eq(attemptQuestions.type, "written"))).orderBy(asc(attemptQuestions.position));
+  const result = new Map<string, Array<{ qid: string; questionNumber: number }>>();
+  for (const row of rows) {
+    if (typeof row.response !== "string" || !row.response.trim()) continue;
+    result.set(row.attemptId, [...(result.get(row.attemptId) ?? []), { qid: row.qid, questionNumber: row.questionNumber }]);
+  }
+  return result;
 }
