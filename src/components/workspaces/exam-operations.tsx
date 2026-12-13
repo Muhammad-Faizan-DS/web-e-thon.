@@ -8,6 +8,7 @@ import { VivaSwitch, VivaTranscript, type ExamVivas } from "./viva";
 import { CoachSwitch, type ExamCoach } from "./coach";
 import { AgreementPanel } from "./copilot-agreement";
 import { ClassInsights } from "./examiner-insights";
+import { WrittenSimilarity } from "./similarity";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -107,5 +108,6 @@ export function AnalyticsPanel({ examId }: { examId: string }) {
     <section className="panel"><h2>Answer-sharing review</h2><DataTable headers={["Candidates", "Matching wrong answers", "Compared", "Signal"]} rows={(collusion.data ?? []).map((row) => [
       row.candidates.join(" and "), row.matchingWrongAnswers, row.questionsCompared, row.label,
     ])} /></section>
+    <WrittenSimilarity examId={examId} />
   </div>;
 }
