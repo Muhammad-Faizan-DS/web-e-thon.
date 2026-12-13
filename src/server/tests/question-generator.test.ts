@@ -73,7 +73,7 @@ describe("AI question generator", () => {
 
   it("calls Groq with the key and maps its failures to plain errors", async () => {
     expect(await code(generateQuestions(input, async () => new Response("{}")))).toEqual([503, "GENERATOR_OFF"]);
-    process.env.GROQ_API_KEY = "test-key";
+    process.env.GROQ_API_KEY = ' "Bearer test-key"\n';
     process.env.GROQ_MODEL = "test-model";
     let sent: { url: string; init: RequestInit } | undefined;
     const ok = async (url: string | URL | Request, init?: RequestInit) => {
@@ -88,6 +88,10 @@ describe("AI question generator", () => {
 
     expect(await code(generateQuestions(input, async () => new Response("slow down", { status: 429 })))).toEqual([429, "GENERATOR_BUSY"]);
     expect(await code(generateQuestions(input, async () => new Response("boom", { status: 500 })))).toEqual([502, "GENERATOR_FAILED"]);
+    const groq = (status: number, error: object) => async () => Response.json({ error }, { status });
+    expect(await code(generateQuestions(input, groq(401, { code: "invalid_api_key", message: "Invalid API Key" })))).toEqual([503, "GENERATOR_KEY_REFUSED"]);
+    expect(await code(generateQuestions(input, groq(404, { code: "model_not_found", message: "The model does not exist" })))).toEqual([503, "GENERATOR_MODEL"]);
+    expect(await code(generateQuestions(input, groq(400, { code: "model_decommissioned", message: "decommissioned" })))).toEqual([503, "GENERATOR_MODEL"]);
     expect(await code(generateQuestions(input, async () => Response.json({ choices: [{ message: { content: "not json" } }] })))).toEqual([502, "GENERATOR_FAILED"]);
     expect(await code(generateQuestions(input, async () => { throw new TypeError("offline"); }))).toEqual([502, "GENERATOR_FAILED"]);
   });

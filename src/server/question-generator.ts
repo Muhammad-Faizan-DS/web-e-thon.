@@ -17,7 +17,9 @@ import { fitMaterial, readMaterial } from "./source-material";
  */
 export const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 export const DEFAULT_MODEL = "llama-3.3-70b-versatile";
-export const generatorAvailable = () => Boolean(process.env.GROQ_API_KEY);
+/** The key as pasted, without the quotes, "Bearer " prefix or spaces a copy can bring along. */
+export const groqKey = () => (process.env.GROQ_API_KEY ?? "").trim().replace(/^["']|["']$/g, "").replace(/^Bearer\s+/i, "").trim();
+export const generatorAvailable = () => Boolean(groqKey());
 
 export const generateInput = z.object({
   topic: z.string().trim().min(3).max(300),
@@ -120,7 +122,7 @@ export function toQuestions(raw: unknown, input: GenerateInput, random = Math.ra
 
 /** Calls Groq once. Errors are turned into plain messages; the key never leaves the server. */
 export async function generateQuestions(input: GenerateInput, fetcher: typeof fetch = fetch, material?: SourceText) {
-  const key = process.env.GROQ_API_KEY;
+  const key = groqKey();
   if (!key) fail(503, "GENERATOR_OFF", "AI question generation is not set up on this server.");
   const { system, user } = buildPrompt(input, material);
   let response: Response;
@@ -140,8 +142,20 @@ export async function generateQuestions(input: GenerateInput, fetcher: typeof fe
   } catch {
     fail(502, "GENERATOR_FAILED", "Could not reach the AI service. Try again in a moment.");
   }
-  if (response.status === 429) fail(429, "GENERATOR_BUSY", "The free AI quota is busy. Wait a minute and try again.");
-  if (!response.ok) fail(502, "GENERATOR_FAILED", "The AI service could not answer. Try again in a moment.");
+  if (!response.ok) {
+    // Groq's own reason goes to the server log (never the key); the examiner gets a message they can act on.
+    const reason = await response.json().then((value: { error?: { code?: string; message?: string } }) => value?.error, () => undefined);
+    console.error("Groq request failed", { status: response.status, code: reason?.code, message: reason?.message?.slice(0, 300), model: process.env.GROQ_MODEL || DEFAULT_MODEL });
+    if (response.status === 429) fail(429, "GENERATOR_BUSY", "The free AI quota is busy. Wait a minute and try again.");
+    if (response.status === 401 || reason?.code === "invalid_api_key") {
+      fail(503, "GENERATOR_KEY_REFUSED", "The AI service refused this server's key. Ask the admin to check GROQ_API_KEY.");
+    }
+    if (response.status === 403) fail(503, "GENERATOR_BLOCKED", "The AI service blocked this request. Ask the admin to check the Groq account and its limits.");
+    if (response.status === 404 || /model/i.test(reason?.code ?? "") || /model/i.test(reason?.message ?? "")) {
+      fail(503, "GENERATOR_MODEL", "The AI model is not available. Ask the admin to check GROQ_MODEL.");
+    }
+    fail(502, "GENERATOR_FAILED", "The AI service could not answer. Try again in a moment.");
+  }
   const body = await response.json().catch(() => null) as { choices?: Array<{ message?: { content?: string } }> } | null;
   let content: unknown;
   try { content = JSON.parse(body?.choices?.[0]?.message?.content ?? ""); } catch {
