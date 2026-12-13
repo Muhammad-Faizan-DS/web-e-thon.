@@ -1,5 +1,5 @@
 import { idInput, keysInput } from "@/lib/contracts/core";
-import { issueKeys, listKeys } from "@/server/exams";
+import { issueKeys, listKeys } from "@/server/keys";
 import { body, input, route } from "@/server/http";
 
 /** Every enrolled candidate with their current key (display form), status, failed tries and use time. Owner examiner or administrator. */

@@ -5,7 +5,7 @@ import { type z } from "zod";
 import { type Actor } from "./auth";
 import { database } from "./database";
 import { fail } from "./errors";
-import { examPool, paperSections } from "./exams";
+import { examPool, paperSections } from "./exam-lookup";
 import { checkPaper, drawPaper, hashKey, keyMatches, newSessionId, paperSeed, reattemptIssues } from "./paper";
 import { reattemptKey, recentAttemptCondition } from "./requests";
 

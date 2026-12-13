@@ -3,7 +3,7 @@ import Papa from "papaparse";
 import { attempts, exams, users } from "../../db/schema";
 import { database } from "./database";
 import { fail } from "./errors";
-import { examPool, ownedExam, paperSections } from "./exams";
+import { examPool, ownedExam, paperSections } from "./exam-lookup";
 import { answered, groupPapers, mark, paperRows, type GradeRow } from "./grading";
 import type { PaperQuestion } from "./paper";
 

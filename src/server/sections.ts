@@ -5,7 +5,8 @@ import type { SectionInput, SectionPatch } from "@/lib/contracts/sections";
 import { audit } from "./admin";
 import { database, type Tx } from "./database";
 import { fail } from "./errors";
-import { examSectionRows, ownedExam, revalidate, type Section } from "./exams";
+import { examSectionRows, ownedExam, type Section } from "./exam-lookup";
+import { revalidate } from "./publishing";
 
 /** Owner-only, and only before the first candidate starts (BR-20). */
 async function editableExam(tx: Tx, examinerId: string, examId: string) {

@@ -4,7 +4,7 @@ import type { AnswerResponse, ExamSettings } from "@/lib/contracts/core";
 import { audit } from "./admin";
 import { database, type Tx } from "./database";
 import { fail } from "./errors";
-import { ownedExam } from "./exams";
+import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { notify } from "./notifications";
 

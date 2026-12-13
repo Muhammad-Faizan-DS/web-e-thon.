@@ -354,11 +354,13 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 │   │   ├── api/                  # HTTP routes: thin wrappers around src/server
 │   │   └── verify/[code]/        # public QR target (keep this URL stable)
 │   ├── server/                   # all business rules (see the table below)
+│   │   └── tests/                # unit tests; tests/http/ runs the whole API against one test server
 │   ├── lib/contracts/            # Zod contracts shared by routes and UI
 │   ├── components/
 │   │   ├── landing/              # homepage sections
 │   │   ├── dashboard/            # app shell, navigation, role guard
 │   │   ├── workspaces/           # the signed-in screens for each role
+│   │   │   └── exam/             # the exam screen's parts: clock, answer sync, integrity watch, camera, start/finish screens
 │   │   └── ui/, common/, fun/    # shared UI kit, theme, stickers
 │   └── hooks/exam-offline.ts     # offline answer queue (IndexedDB)
 ├── PRD.md                        # product requirements (source of truth)
@@ -372,12 +374,15 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | --- | --- | --- |
 | Sign-in, sessions, roles, brute-force lock | `auth.ts`, `login-throttle.ts` | `app/(auth)/login` |
 | Accounts, CSV import, audit log | `admin.ts`, `accounts.ts` | `workspaces/administrator.tsx` |
-| Exams, enrolment, activation keys | `exams.ts`, `paper.ts` (key maths, paper drawing) | `workspaces/examiner.tsx`, `keys-panel.tsx` |
+| Exams: create, edit, find | `exams.ts`, `exam-lookup.ts` | `workspaces/examiner.tsx` |
+| Publishing and its checklist | `publishing.ts` | `workspaces/examiner.tsx` |
+| Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
+| Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |
 | Demo test exams (one per scenario) | `test-exams.ts` | `administrator.tsx` → Activation keys |
 | Sections, question bank, imports | `sections.ts`, `imports.ts`, `question-archive.ts` | `exam-questions.tsx`, `question-entry.tsx` |
 | Starting an attempt (key, window, deadline) | `start.ts` | `workspaces/candidate.tsx` |
-| Sitting the exam: questions, saves, locks, submit | `attempts.ts` | `workspaces/workspace.tsx`, `hooks/exam-offline.ts` |
-| Integrity signals, review / strict modes, camera | `integrity.ts` | `workspace.tsx`, `camera.tsx` |
+| Sitting the exam: questions, saves, locks, submit | `attempts.ts` | `workspaces/workspace.tsx`, `exam/use-answer-sync.ts`, `hooks/exam-offline.ts` |
+| Integrity signals, review / strict modes, camera | `integrity.ts` | `exam/use-integrity-watch.ts`, `exam/use-camera-monitor.ts`, `camera.tsx` |
 | Live monitor, announcements, time credit | `monitor.ts` | `live-monitor.tsx` |
 | Re-attempt requests and cooldowns | `requests.ts` | `administrator.tsx` |
 | Grading, results, regrade | `grading.ts` | `exam-operations.tsx` |
@@ -420,7 +425,7 @@ Old `/portal/…` links redirect to the same page without the prefix.
 pnpm lint && pnpm typecheck && pnpm test
 ```
 
-`pnpm test` runs unit tests and an HTTP integration suite that starts Next.js against an isolated in-memory PostgreSQL, so no external database is needed.
+`pnpm test` runs the unit tests and an HTTP integration suite (`src/server/tests/http/`, one file per area: accounts, authoring, attempts, integrity, monitor, results). The suite starts one Next.js server against an in-memory PostgreSQL for all files, so no external database is needed. Run one area with `pnpm test http/integrity`.
 
 <details>
 <summary><b>Try to break it — the edge cases we handle</b></summary>

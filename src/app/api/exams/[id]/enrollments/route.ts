@@ -1,5 +1,6 @@
 import { enrollmentInput, idInput } from "@/lib/contracts/core";
-import { enrollCandidates, examOwner } from "@/server/exams";
+import { enrollCandidates } from "@/server/enrollments";
+import { examOwner } from "@/server/exam-lookup";
 import { body, input, route } from "@/server/http";
 
 /**

@@ -1,5 +1,6 @@
 import { idInput } from "@/lib/contracts/core";
-import { examOwner, listRoster } from "@/server/exams";
+import { examOwner } from "@/server/exam-lookup";
+import { listRoster } from "@/server/enrollments";
 import { input, route } from "@/server/http";
 
 /** Pre-registered candidates for the invite picker: class sections with counts, and who is already invited. */

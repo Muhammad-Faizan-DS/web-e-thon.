@@ -1,6 +1,6 @@
 import { idInput } from "@/lib/contracts/core";
 import { enrollmentRemoval } from "@/lib/contracts/operations";
-import { removeEnrollment } from "@/server/exams";
+import { removeEnrollment } from "@/server/enrollments";
 import { body, input, route } from "@/server/http";
 
 /** Remove a candidate with a reason (min 10 characters). Examiner of the exam or administrator. */

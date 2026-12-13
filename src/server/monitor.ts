@@ -9,7 +9,7 @@ import { database, inOrder, type Tx } from "./database";
 /** A candidate counts as online when the server heard a heartbeat (sent every 15 s) within this window. */
 const onlineWindowMs = 45_000;
 import { fail } from "./errors";
-import { ownedExam } from "./exams";
+import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { enrolledCandidateIds, notify } from "./notifications";
 
