@@ -16,7 +16,10 @@ const methods: Array<[Method, string, string]> = [
   ["archive", "Upload ZIP", "Import questions from several files at once."],
 ];
 
-export function ExamQuestions({ exam, reload }: { exam: ExamDetail; reload: () => Promise<void> }) {
+/** Question-checker findings keyed by question id, shown as a note under each flagged question. */
+type Flags = Array<{ questionId: string; issues: string[] }>;
+
+export function ExamQuestions({ exam, reload, flagged }: { exam: ExamDetail; reload: () => Promise<void>; flagged?: Flags }) {
   const path = `/api/exams/${exam.id}/sections`;
   const [active, setActive] = useState<string>();
   const [creating, setCreating] = useState(false);
@@ -48,15 +51,15 @@ export function ExamQuestions({ exam, reload }: { exam: ExamDetail; reload: () =
     <section className="panel section-work">
       {creating ? <SectionForm endpoint={path} onSaved={async (id) => {
         setActive(id); setCreating(false); await reload();
-      }} onCancel={() => setCreating(false)} /> : selected ? <SectionWorkspace key={selected.id} section={selected} root={path} editable={editable}
+      }} onCancel={() => setCreating(false)} /> : selected ? <SectionWorkspace key={selected.id} section={selected} root={path} editable={editable} flagged={flagged}
         reload={reload} canMoveUp={exam.sections[0]?.id !== selected.id} canMoveDown={exam.sections.at(-1)?.id !== selected.id}
         onMove={(delta) => shift(selected, delta)} /> : null}
     </section>
   </div>;
 }
 
-function SectionWorkspace({ section, root, editable, reload, canMoveUp, canMoveDown, onMove }: {
-  section: ExamSection; root: string; editable: boolean; reload: () => Promise<void>;
+function SectionWorkspace({ section, root, editable, flagged, reload, canMoveUp, canMoveDown, onMove }: {
+  section: ExamSection; root: string; editable: boolean; flagged?: Flags; reload: () => Promise<void>;
   canMoveUp: boolean; canMoveDown: boolean; onMove: (delta: number) => void;
 }) {
   const endpoint = `${root}/${section.id}/questions`;
@@ -101,7 +104,8 @@ function SectionWorkspace({ section, root, editable, reload, canMoveUp, canMoveD
       {editable && <p>Choose a method above to add the first question.</p>}</div>}
     {Boolean(questions.data?.length) && <ol className="question-list">
       {questions.data!.map((item) => <li key={item.id}>
-        <div><strong>{item.text}</strong><small>{questionTypes[item.type]} · {item.topic} · {section.marksPerQuestion ?? item.marks} marks</small></div>
+        <div><strong>{item.text}</strong><small>{questionTypes[item.type]} · {item.topic} · {section.marksPerQuestion ?? item.marks} marks</small>
+          {flagged?.find(({ questionId }) => questionId === item.id)?.issues.map((issue) => <small key={issue} className="quality-flag">Check: {issue}</small>)}</div>
         {editable && <div className="actions"><button onClick={() => { setNotice(""); setEdited(item); setDrawer("manual"); }}>Edit</button>
           <button disabled={job.busy} onClick={() => {
             if (window.confirm("Remove this question from the exam?")) {

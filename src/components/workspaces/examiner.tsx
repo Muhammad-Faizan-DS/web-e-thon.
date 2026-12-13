@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Feedback, Heading, Status } from "./common";
 import { request, useAction, useResource } from "./client";
 import { ExamQuestions } from "./exam-questions";
+import { QuestionQuality, type QualityReport } from "./question-quality";
 import { ExamBuilder, type ExamDetail } from "./exam-builder";
 import { AnalyticsPanel, GradingPanel, MonitorPanel } from "./exam-operations";
 import { RequestsPanel } from "./administrator";
@@ -39,7 +40,7 @@ function ManageExam({ examId, tab, userId }: { examId: string; tab?: string; use
   const path = "/examiner/exams/" + examId;
   const api = "/api/exams/" + examId;
   const detail = useResource<ExamDetail>("/api/exams?id=" + examId);
-  const checklist = useResource<{ canPublish: boolean; issues: string[] }>(api + "/checklist");
+  const checklist = useResource<Checklist>(api + "/checklist");
   const refresh = async () => { await Promise.all([detail.reload(), checklist.reload()]); };
   const action = useAction(refresh);
   const router = useRouter();
@@ -70,7 +71,8 @@ function ManageExam({ examId, tab, userId }: { examId: string; tab?: string; use
     {exam && <>
       <nav className="exam-tabs" aria-label="Exam tools">{tools.map(([label, key]) =>
         <Link key={key} href={path + "?tab=" + key} aria-current={key === current ? "page" : undefined}>{label}</Link>)}</nav>
-      {current === "questions" && <><ExamQuestions exam={exam} reload={refresh} /><PublishChecklist checklist={checklist.data} /></>}
+      {current === "questions" && <><ExamQuestions exam={exam} reload={refresh} flagged={checklist.data?.quality?.flagged} />
+        <PublishChecklist checklist={checklist.data} /><QuestionQuality report={checklist.data?.quality} /></>}
       {current === "settings" && <><ExamBuilder exam={exam} reload={refresh} /><PublishChecklist checklist={checklist.data} /></>}
       {current === "candidates" && <Enrollments exam={exam} reload={detail.reload} />}
       {current === "monitor" && <MonitorPanel examId={examId} />}
@@ -81,7 +83,8 @@ function ManageExam({ examId, tab, userId }: { examId: string; tab?: string; use
 }
 
 type Checklist = { canPublish: boolean; issues: string[]; paper?: { questions: number; marks: number; totalMarks: number };
-  sections?: Array<{ title: string; poolQuestions: number; paperQuestions: number; paperMarks: number; drawsSubset: boolean }> };
+  sections?: Array<{ title: string; poolQuestions: number; paperQuestions: number; paperMarks: number; drawsSubset: boolean }>;
+  quality?: QualityReport };
 
 function PublishChecklist({ checklist }: { checklist?: Checklist }) {
   if (!checklist) return null;

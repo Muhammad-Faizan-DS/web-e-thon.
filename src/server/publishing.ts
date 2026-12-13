@@ -3,6 +3,7 @@ import { examQuestions, exams } from "../../db/schema";
 import { audit } from "./admin";
 import { database, type Tx } from "./database";
 import { fail } from "./errors";
+import { checkQuality } from "./question-quality";
 import { checkPaper, reattemptIssues, type PaperQuestion } from "./paper";
 import { examPool, ownedExam, paperSections, type Exam } from "./exam-lookup";
 
@@ -35,8 +36,9 @@ export async function checklist(tx: Tx, exam: Exam) {
 
 export function getChecklist(examinerId: string, examId: string) {
   return database().transaction(async (tx) => {
-    const { canPublish, issues, summary, paper } = await checklist(tx, await ownedExam(tx, examinerId, examId));
-    return { canPublish, issues, sections: summary, paper };
+    const { canPublish, issues, summary, paper, pool } = await checklist(tx, await ownedExam(tx, examinerId, examId));
+    // Quality warnings never block publishing: a person decides whether a pattern matters for this exam.
+    return { canPublish, issues, sections: summary, paper, quality: checkQuality(pool) };
   });
 }
 

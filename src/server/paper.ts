@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { type BlueprintCell, type ExamSettings, type QuestionInput } from "@/lib/contracts/core";
+import { spreadTemplates } from "./question-quality";
 
 export type PaperQuestion = QuestionInput & { id: string; sectionId?: string | null; position?: number };
 /**
@@ -88,7 +89,7 @@ export function reattemptIssues(pool: PaperQuestion[], sections: PaperSection[])
 
 /**
  * Draws one candidate paper: sections in order, blueprint cells drawn within each section,
- * questions shuffled within a section when it allows shuffling. A re-attempt keeps about half of the prior questions (BR-11).
+ * questions shuffled within a section when it allows shuffling, look-alike questions drawn last. A re-attempt keeps about half of the prior questions (BR-11).
  */
 export function drawPaper(pool: PaperQuestion[], settings: ExamSettings,
   options: { sections?: PaperSection[]; previous?: Set<string>; seed?: Buffer } = {}) {
@@ -117,7 +118,8 @@ export function drawPaper(pool: PaperQuestion[], settings: ExamSettings,
       ? section.blueprint.map((cell) => ({ count: cell.count, items: group(items).get(cellKey(cell.topic, cell.difficulty)) ?? [] }))
       : [{ count: items.length, items }];
     return groups.map(({ count, items: cell }) => {
-      const shuffled = shuffle(cell);
+      // Different questions before repeats of the same template ("23 + 1" and "40 + 7"), so a draw stays varied.
+      const shuffled = spreadTemplates(shuffle(cell));
       return { index, count, fresh: shuffled.filter((q) => !previous?.has(q.id)), prior: shuffled.filter((q) => previous?.has(q.id)) };
     });
   });

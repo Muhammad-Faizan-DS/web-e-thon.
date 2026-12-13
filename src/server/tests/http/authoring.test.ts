@@ -79,6 +79,9 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
 
     const checklist = await request(`/api/exams/${made.data.id}/checklist`, { cookie: examiner });
     expect(checklist, JSON.stringify(checklist)).toMatchObject({ data: { canPublish: true } });
+    // The question checker rides along with the checklist as advice only (PRD §6.6).
+    expect(checklist.data.quality).toMatchObject({ choiceQuestions: expect.any(Number), guessScore: expect.any(Number),
+      strategies: expect.any(Array), flagged: expect.any(Array), lookAlikes: expect.any(Array), reused: expect.any(Array) });
     expectCode(await request(`${s}/reorder`, { cookie: examiner, method: "PATCH", data: { sectionIds: [sectionB] } }), 400, "INVALID_SECTION_ORDER");
     const reordered = await request(`${s}/reorder`, { cookie: examiner, method: "PATCH", data: { sectionIds: [sectionB, sectionA] } });
     expect(reordered.data.map(({ id }: { id: string }) => id)).toEqual([sectionB, sectionA]);

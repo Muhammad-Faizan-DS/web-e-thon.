@@ -84,6 +84,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 ### 📝 Examiner
 - Exam wizard with type presets (Practice, Quiz, Assignment, Midterm, Final)
 - Sections, blueprints and per-exam question authoring
+- Question checker: shows when an AI-written bank gives answers away (longest option, echoed words, repeated templates)
 - Bulk import: CSV, JSON, Moodle XML, GIFT, plain text or ZIP, with row-level preview
 - Invite candidates by class section or individually; personal activation keys
 - Live monitor with command panel, announcements and read receipts
@@ -376,6 +377,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | Accounts, CSV import, audit log | `admin.ts`, `accounts.ts` | `workspaces/administrator.tsx` |
 | Exams: create, edit, find | `exams.ts`, `exam-lookup.ts` | `workspaces/examiner.tsx` |
 | Publishing and its checklist | `publishing.ts` | `workspaces/examiner.tsx` |
+| Question checker (answer giveaways, look-alikes) | `question-quality.ts` | `workspaces/question-quality.tsx` |
 | Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
 | Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |
 | Demo test exams (one per scenario) | `test-exams.ts` | `administrator.tsx` → Activation keys |
