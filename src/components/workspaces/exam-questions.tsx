@@ -6,14 +6,16 @@ import type { QuestionInput } from "@/lib/contracts/core";
 import type { ExamDetail, ExamSection } from "./exam-builder";
 import { Feedback } from "./common";
 import { request, useAction, useResource } from "./client";
+import { QuestionGenerator } from "./question-generator";
 import { QuestionEditor, QuestionImport, questionTypes, type ExamQuestion, type ImportMethod } from "./question-entry";
 
-type Method = "manual" | ImportMethod;
+type Method = "manual" | ImportMethod | "generate";
 const methods: Array<[Method, string, string]> = [
   ["manual", "Write question", "Add a choice or written-response question."],
   ["paste", "Paste text", "Turn copied prompts and choices into questions."],
   ["file", "Upload CSV or file", "Preview rows from CSV, JSON, Moodle XML, GIFT, or TXT."],
   ["archive", "Upload ZIP", "Import questions from several files at once."],
+  ["generate", "Generate with AI", "Give a topic; review AI-written questions before adding."],
 ];
 
 /** Question-checker findings keyed by question id, shown as a note under each flagged question. */
@@ -64,6 +66,8 @@ function SectionWorkspace({ section, root, editable, flagged, reload, canMoveUp,
 }) {
   const endpoint = `${root}/${section.id}/questions`;
   const questions = useResource<ExamQuestion[]>(endpoint);
+  // The AI option shows only when the server has a key for it.
+  const generator = useResource<{ available: boolean }>(`${root}/${section.id}/generate`);
   const [drawer, setDrawer] = useState<Method | "settings">();
   const [edited, setEdited] = useState<ExamQuestion>();
   const [notice, setNotice] = useState("");
@@ -92,7 +96,7 @@ function SectionWorkspace({ section, root, editable, flagged, reload, canMoveUp,
         }}>Remove section</button></div>
     </div>}
     {editable && <div className="question-methods" aria-label="Add questions">
-      {methods.map(([method, title, detail]) => <button key={method} aria-pressed={!edited && drawer === method}
+      {methods.filter(([method]) => method !== "generate" || generator.data?.available).map(([method, title, detail]) => <button key={method} aria-pressed={!edited && drawer === method}
         onClick={() => { setNotice(""); setEdited(undefined); setDrawer(method); }}><strong>{title}</strong><small>{detail}</small></button>)}
     </div>}
     {editable && drawer === "manual" && <QuestionEditor key={edited?.id ?? "new"} endpoint={endpoint} question={edited}
@@ -100,6 +104,8 @@ function SectionWorkspace({ section, root, editable, flagged, reload, canMoveUp,
     {editable && (drawer === "archive" || drawer === "paste" || drawer === "file") &&
       <QuestionImport key={drawer} endpoint={`${root}/${section.id}/import`} method={drawer} onCancel={close}
         onImported={(count) => saved(`${count} ${count === 1 ? "question" : "questions"} added to this section.`)} />}
+    {editable && drawer === "generate" && <QuestionGenerator endpoint={`${root}/${section.id}`} onCancel={close}
+      onImported={(count) => saved(`${count} AI-written ${count === 1 ? "question" : "questions"} added. Check them in the list below.`)} />}
     {questions.data?.length === 0 && !drawer && <div className="questions-empty"><h3>No questions in this section yet</h3>
       {editable && <p>Choose a method above to add the first question.</p>}</div>}
     {Boolean(questions.data?.length) && <ol className="question-list">

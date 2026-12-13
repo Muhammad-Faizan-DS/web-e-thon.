@@ -85,6 +85,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Exam wizard with type presets (Practice, Quiz, Assignment, Midterm, Final)
 - Sections, blueprints and per-exam question authoring
 - Question checker: shows when an AI-written bank gives answers away (longest option, echoed words, repeated templates)
+- Generate with AI (optional, free Groq API): give a topic, review the drafted questions, keep the good ones
 - Bulk import: CSV, JSON, Moodle XML, GIFT, plain text or ZIP, with row-level preview
 - Invite candidates by class section or individually; personal activation keys
 - Live monitor with command panel, announcements and read receipts
@@ -295,6 +296,8 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 | `AUTH_URL` | | Pins one public origin for report links; otherwise the request host is used. |
 | `SEED_PASSWORD` | seed only | Password given to every demo account (12–72 characters). |
 | `SHOW_DEMO_ACCOUNTS` | | `1` turns on demo mode on a deployment (always on in development): demo shortcuts on `/login` and the admin's **Create test exams** and **Delete test exams** buttons. |
+| `GROQ_API_KEY` | | Turns on **Generate with AI** for examiners. A free key from console.groq.com; no billing needed. Leave unset to hide the feature. |
+| `GROQ_MODEL` | | Overrides the Groq model (default `llama-3.3-70b-versatile`). |
 | `DEMO_PASSWORD` | | When set, the shortcuts also fill this password. Public demos only — leave unset for a real institution. |
 
 > [!WARNING]
@@ -379,6 +382,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | Privacy and Terms pages | (static) | `app/privacy`, `app/terms`, `components/legal/legal-page.tsx` |
 | Publishing and its checklist | `publishing.ts` | `workspaces/examiner.tsx` |
 | Question checker (answer giveaways, look-alikes) | `question-quality.ts` | `workspaces/question-quality.tsx` |
+| AI question generator (topic to questions) | `question-generator.ts` | `workspaces/question-generator.tsx` |
 | Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
 | Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |
 | Demo test exams (one per scenario) | `test-exams.ts` | `administrator.tsx` → Activation keys |
@@ -467,7 +471,7 @@ Fairmark deploys as **one Vercel project** with a **Neon** database.
    ```bash
    DATABASE_URL=<neon url> SEED_PASSWORD=<demo password> AUTH_SECRET=<same secret as Vercel> pnpm db:seed
    ```
-2. **Environment** — in Vercel, set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET`; optionally `AUTH_URL`, `SHOW_DEMO_ACCOUNTS=1` and `DEMO_PASSWORD`.
+2. **Environment** — in Vercel, set `DATABASE_URL`, `AUTH_SECRET` and `CRON_SECRET`; optionally `AUTH_URL`, `SHOW_DEMO_ACCOUNTS=1`, `DEMO_PASSWORD` and `GROQ_API_KEY` (for Generate with AI).
 3. **Preview databases** — previews never use the production database. The Neon integration (Storage → your database → Projects → *Update Project Connection*) has *Create Database Branch For Deployment: Preview* on, so every preview deployment gets its own copy of the database. During a preview build, `scripts/preview-migrate.mjs` applies `db/migrations` to that copy. If `PRODUCTION_DB_ENDPOINT` (the production Neon endpoint id, set for Preview only) matches the preview's database, the build fails instead. When a PR is closed or merged, the **Delete preview database branch** workflow deletes its `preview/<git branch>` copy so Neon's free branch limit never fills up. That needs the repository secret `NEON_API_KEY`, and the production branch is never deleted. **Production is never migrated automatically.** Before merging a PR that adds a migration, run it from the browser: **Actions → Run production migrations → Run workflow**, type `migrate`, then Run. The run lists pending migrations, applies them and checks the database is up to date. It needs the repository secret `PRODUCTION_DATABASE_URL`, which is the `DATABASE_URL_UNPOOLED` value for the production (`main`) Neon branch. Locally, `DATABASE_URL=<url> pnpm db:migrate` does the same.
 4. **Deploy** from `main`. `vercel.json` schedules `/api/cron/finalize` daily; attempts are also finalized on every read, so nothing depends on it.
 5. **Health check** — `/api/health` returns `200 {"status":"ok"}` only when the database answers, all migrations are applied and the required settings exist.

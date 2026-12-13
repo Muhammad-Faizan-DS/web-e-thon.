@@ -39,6 +39,11 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
     } });
     expect(pasted).toMatchObject({ status: 200, data: { imported: 1 } });
     expectCode(await request(sectionAQuestions, { cookie: otherExaminer }), 403, "FORBIDDEN");
+    // AI generation is optional (PRD §24.7): off without GROQ_API_KEY, and ownership is checked before that.
+    expect(await request(`${s}/${sectionA}/generate`, { cookie: examiner })).toMatchObject({ status: 200, data: { available: false } });
+    expectCode(await request(`${s}/${sectionA}/generate`, { cookie: examiner, method: "POST", data: { topic: "Fractions" } }), 503, "GENERATOR_OFF");
+    expectCode(await request(`${s}/${sectionA}/generate`, { cookie: otherExaminer, method: "POST", data: { topic: "Fractions" } }), 403, "FORBIDDEN");
+    expectCode(await request(`${s}/${sectionA}/generate`, { cookie: candidate, method: "POST", data: { topic: "Fractions" } }), 403, "FORBIDDEN");
     const choices = JSON.stringify([{ id: "a", text: "1", isCorrect: true }, { id: "b", text: "2", isCorrect: false }]).replaceAll('"', '""');
     const csv = ["type,topic,difficulty,text,marks,options", "written,Algebra,2,Prove that 0 + x = x.,5,",
       "written,Algebra,7,Broken row,5,", `single,Algebra,1,Wrong section,1,"${choices}"`].join("\n");

@@ -152,6 +152,17 @@
 :where(.portal-root) .import-issues{color:var(--danger)}
 :where(.portal-root) .publish-checklist{margin-top:16px}
 :where(.portal-root) .publish-checklist .notice,:where(.portal-root) .publish-checklist ul{margin:8px 0 0}
+/* AI question generator (PRD §24.7) */
+:where(.portal-root) .generator-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+:where(.portal-root) .generated-list{padding-left:24px;margin:12px 0 0;overflow-wrap:anywhere}
+:where(.portal-root) .generated-list>li{padding:10px 0;border-bottom:1px solid var(--line)}
+:where(.portal-root) .generated-list>li:last-child{border-bottom:0}
+:where(.portal-root) .generated-list small.quality-flag{display:block;margin-top:6px;color:var(--sun-ink);background:var(--sun-soft);border-radius:6px;padding:3px 8px;width:fit-content}
+:where(.portal-root) .generated-options{list-style:none;padding:0;margin:6px 0 0 30px;display:grid;gap:4px}
+:where(.portal-root) .generated-options li{padding:4px 10px;border-radius:8px;background:var(--surface-2)}
+:where(.portal-root) .generated-options li[data-correct=true]{background:var(--mint-soft);color:var(--mint-ink);font-weight:600}
+:where(.portal-root) .generated-options li[data-correct=true]::before{content:"Right answer · ";font-weight:500}
+@media (max-width:700px){:where(.portal-root) .generator-row{grid-template-columns:1fr}}
 /* Question checker (PRD §6.6): advisory, so sun not coral. */
 :where(.portal-root) .question-list>li small.quality-flag{color:var(--sun-ink);background:var(--sun-soft);border-radius:6px;padding:3px 8px;width:fit-content}
 :where(.portal-root) .question-quality{margin-top:16px}

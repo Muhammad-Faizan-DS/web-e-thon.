@@ -268,6 +268,7 @@
 :where(.portal-root) .question-methods button:nth-child(4n+2){background:var(--sun-soft)}
 :where(.portal-root) .question-methods button:nth-child(4n+3){background:var(--pink-soft)}
 :where(.portal-root) .question-methods button:nth-child(4n+4){background:var(--lilac-soft)}
+:where(.portal-root) .question-methods button:nth-child(5){background:var(--mint-soft)}
 :where(.portal-root) .question-editor,:where(.portal-root) .questions-empty,:where(.portal-root) .import-preview{background:var(--surface-2);border-color:var(--border);border-radius:16px}
 :where(.portal-root) .choice-editor{border-color:var(--border);border-radius:14px}
 :where(.portal-root) .question-list>li{border-bottom:1.5px dashed var(--border)}

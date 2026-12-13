@@ -50,7 +50,7 @@ Rulebook also scores: requirement analysis (ambiguities resolved), validations F
 | Realtime | **Polling 5 s** (TanStack Query refetchInterval) | Vercel serverless can't hold WebSockets; polling is reliable in a demo |
 | Deploy | **Vercel + Neon** | Free, preview deploy per PR |
 
-**Explicitly NOT used:** separate FastAPI backend, Redis, WebSockets, Safe Exam Browser, screen sharing, audio monitoring, face recognition/biometrics, paid AI APIs, encrypted offline hand-in files.
+**Explicitly NOT used:** separate FastAPI backend, Redis, WebSockets, Safe Exam Browser, screen sharing, audio monitoring, face recognition/biometrics, paid AI APIs (the optional question generator in §24.7 uses Groq's free tier and is off without a key), encrypted offline hand-in files.
 
 **Supported browsers:** Chrome / Edge desktop (latest). Others: banner "Best on Chrome or Edge".
 
@@ -807,6 +807,15 @@ AI-written multiple-choice questions leak their answers: the right option is the
 - **Look-alike questions** (same template with new numbers, or near-identical wording) and **reused demo names**. Paper drawing (`drawPaper`) places each template's first occurrence before any repeat, so a candidate meets different questions first.
 - A copyable prompt for writing better questions with an AI assistant.
 Warnings never block publishing and nothing is sent to candidates (BR-05).
+
+### 24.7 AI question generator (owner decision, 13 Dec)
+Examiners can give a **topic** (plus optional students' level, notes, count 1–20 and difficulty) and get draft single-answer questions from Groq's free API (`src/server/question-generator.ts`, `POST /api/exams/:id/sections/:sid/generate`).
+- **Optional and free:** on only when `GROQ_API_KEY` is set (`GROQ_MODEL` overrides the default model). Without a key the method is hidden and the route answers 503 `GENERATOR_OFF`. No billing account is needed.
+- **Same rules as any import:** examiner role, exam ownership and an editable exam are checked on the server before the AI is called. Each examiner gets 10 batches per 10 minutes (429 `GENERATOR_LIMIT`), and each batch is written to the audit log (topic and count only).
+- **Only the examiner's own words are sent** (topic, students, notes). No candidate data, no existing questions.
+- **The reply is untrusted:** it is parsed, checked against the normal question contract, de-duplicated, and the options are shuffled on the server so the right answer's position never comes from the model. The prompt asks for balanced options, and the question checker (§24.6) runs on the preview; flagged questions start unticked.
+- **Nothing is saved until the examiner reviews it:** the preview shows every option and the right answer; the questions they keep go in through the normal JSON import.
+- Step 2 (not built yet): generating from uploaded slides, PDFs and documents.
 
 ## 23. Out of scope (do not build)
 Safe Exam Browser integration, screen sharing, audio monitoring, face recognition/biometric identity, numeric cheating scores, encrypted offline hand-in files/QR answer transfer, extra roles, webhooks, dual-marker grading, LTI 1.3, Odoo, separate backend service, Redis, WebSockets. Don't quote unverified statistics in the pitch.

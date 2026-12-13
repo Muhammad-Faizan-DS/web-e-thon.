@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { ApiError } from "../errors";
+import { buildPrompt, generateInput, generateQuestions, GROQ_URL, toQuestions } from "../question-generator";
+
+const input = generateInput.parse({ topic: "Photosynthesis", level: "Grade 9", count: 3, difficulty: 2, marks: 2 });
+const reply = (questions: unknown) => ({ questions });
+const sequence = (values: number[]) => { let i = 0; return () => values[i++ % values.length]; };
+
+async function code(promise: Promise<unknown>) {
+  try { await promise; } catch (error) { return error instanceof ApiError ? [error.status, error.code] : error; }
+  return "no error";
+}
+
+describe("AI question generator", () => {
+  afterEach(() => { delete process.env.GROQ_API_KEY; delete process.env.GROQ_MODEL; });
+
+  it("turns the model's reply into single-answer questions with shuffled options", () => {
+    const { valid, errors } = toQuestions(reply([
+      { question: "Where does photosynthesis happen?", correct: "A. In chloroplasts", wrong: ["B) In mitochondria", "In ribosomes", "In the nucleus"] },
+    ]), input, sequence([0, 0, 0]));
+    expect(errors).toEqual([]);
+    expect(valid).toHaveLength(1);
+    const { question } = valid[0];
+    expect(question).toMatchObject({ type: "single", topic: "Photosynthesis", difficulty: 2, marks: 2 });
+    expect(question.options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
+    expect(question.options.filter((option) => option.isCorrect)).toEqual([expect.objectContaining({ text: "In chloroplasts" })]);
+    // Labels the model added are stripped, and with random() = 0 the right answer no longer sits first.
+    expect(question.options.map((option) => option.text)).not.toContain("B) In mitochondria");
+    expect(question.options[0].isCorrect).toBe(false);
+  });
+
+  it("places the right answer wherever the shuffle puts it, not where the model wrote it", () => {
+    const positions = new Set<number>();
+    for (const r of [0, 0.3, 0.6, 0.99]) {
+      const { valid } = toQuestions(reply([{ question: "Q?", correct: "Right", wrong: ["W1", "W2", "W3"] }]), input, () => r);
+      positions.add(valid[0].question.options.findIndex((option) => option.isCorrect));
+    }
+    expect(positions.size).toBeGreaterThan(1);
+  });
+
+  it("skips questions without three different wrong answers, repeats and extras beyond the count", () => {
+    const { valid, errors } = toQuestions(reply([
+      { question: "Good one?", correct: "Yes", wrong: ["No", "Maybe", "Later"] },
+      { question: "Too few?", correct: "Yes", wrong: ["No", "no", "Yes"] },
+      { question: "good one?", correct: "Yes", wrong: ["No", "Maybe", "Later"] },
+      { question: "Beyond the count?", correct: "Yes", wrong: ["No", "Maybe", "Later"] },
+    ]), input);
+    expect(valid.map((item) => item.row)).toEqual([1]);
+    expect(errors.map((item) => item.row)).toEqual([2, 3]);
+  });
+
+  it("rejects a reply that is not in the asked-for shape", () => {
+    expect(() => toQuestions({ items: [] }, input)).toThrow(ApiError);
+    expect(() => toQuestions(reply([]), input)).toThrow(ApiError);
+  });
+
+  it("sends only the examiner's own words and the balance rules", () => {
+    const { system, user } = buildPrompt(generateInput.parse({ topic: "Fractions", notes: "Use pizza examples" }));
+    expect(user).toContain("Topic: Fractions");
+    expect(user).toContain("Teacher's notes: Use pizza examples");
+    expect(user).toContain("Write 10 questions.");
+    expect(user).not.toContain("Students:");
+    expect(system).toContain("The correct answer must not be the longest");
+    expect(() => generateInput.parse({ topic: "Fractions", extra: true })).toThrow();
+    expect(() => generateInput.parse({ topic: "Fractions", count: 50 })).toThrow();
+  });
+
+  it("calls Groq with the key and maps its failures to plain errors", async () => {
+    expect(await code(generateQuestions(input, async () => new Response("{}")))).toEqual([503, "GENERATOR_OFF"]);
+    process.env.GROQ_API_KEY = "test-key";
+    process.env.GROQ_MODEL = "test-model";
+    let sent: { url: string; init: RequestInit } | undefined;
+    const ok = async (url: string | URL | Request, init?: RequestInit) => {
+      sent = { url: String(url), init: init! };
+      return Response.json({ choices: [{ message: { content: JSON.stringify(reply([{ question: "Q?", correct: "R", wrong: ["A", "B", "C"] }])) } }] });
+    };
+    const result = await generateQuestions(input, ok as typeof fetch);
+    expect(result.valid).toHaveLength(1);
+    expect(sent?.url).toBe(GROQ_URL);
+    expect((sent?.init.headers as Record<string, string>).authorization).toBe("Bearer test-key");
+    expect(JSON.parse(String(sent?.init.body))).toMatchObject({ model: "test-model", response_format: { type: "json_object" } });
+
+    expect(await code(generateQuestions(input, async () => new Response("slow down", { status: 429 })))).toEqual([429, "GENERATOR_BUSY"]);
+    expect(await code(generateQuestions(input, async () => new Response("boom", { status: 500 })))).toEqual([502, "GENERATOR_FAILED"]);
+    expect(await code(generateQuestions(input, async () => Response.json({ choices: [{ message: { content: "not json" } }] })))).toEqual([502, "GENERATOR_FAILED"]);
+    expect(await code(generateQuestions(input, async () => { throw new TypeError("offline"); }))).toEqual([502, "GENERATOR_FAILED"]);
+  });
+});
