@@ -57,20 +57,26 @@ describe("Results: grading gates, disputes, publishing, analytics and exports", 
     expect((await request("/api/incidents/" + monitor.data.incidents[0].id, { cookie: examiner, method: "PATCH",
       data: { status: "cleared", note: "Reviewed blocked paste." } })).status).toBe(200);
     expect(await publish()).toMatchObject({ status: 200, data: { published: true } });
-    expect(await request("/api/candidate/results", { cookie: candidate })).toMatchObject({ status: 200, data: [expect.objectContaining({ score: 3.75 })] });
+    // The accounts are shared with other test files, so read only this exam's entry from the candidate's results.
+    const resultsFor = async (cookie: string) => {
+      const results = await request("/api/candidate/results", { cookie });
+      expect(results.status).toBe(200);
+      return (results.data as Array<{ examId: string }>).filter(({ examId }) => examId === fixture.examId);
+    };
+    expect(await resultsFor(candidate)).toEqual([expect.objectContaining({ score: 3.75 })]);
     // Once published, a grade can only change through a regrade with a recorded reason.
     expectCode(await grade(4), 409, "REGRADE_REQUIRED");
     expectCode(await regrade(examiner, {}), 400, "VALIDATION_ERROR");
     expectCode(await regrade(otherExaminer, { reason: "Trying someone else's exam." }), 403, "FORBIDDEN");
     expectCode(await regrade(examiner, { marks: 5, reason: "More than the question is worth." }), 400, "MARKS_OUT_OF_RANGE");
     expect(await regrade(examiner, { reason: "Candidate's dispute upheld on review." })).toMatchObject({ status: 200, data: { score: 4 } });
+    expect(await resultsFor(candidate)).toEqual([expect.objectContaining({ score: 4, questions: [expect.objectContaining({ awarded: 4, regradedAt: expect.any(String),
+      feedback: "Full marks after review." })] })]);
     const regraded = await request("/api/candidate/results", { cookie: candidate });
-    expect(regraded.data[0]).toMatchObject({ score: 4, questions: [expect.objectContaining({ awarded: 4, regradedAt: expect.any(String),
-      feedback: "Full marks after review." })] });
     expect(JSON.stringify(regraded.data)).not.toMatch(/answerKey|"key"/); // BR-05: no answer keys in candidate results
     expect((await request("/api/audit", { cookie: admin })).data).toEqual(expect.arrayContaining([expect.objectContaining({
       action: "answer_regraded", entityId: attemptId, reason: "Candidate's dispute upheld on review." })]));
-    expect((await request("/api/candidate/results", { cookie: other })).data).toEqual([]);
+    expect(await resultsFor(other)).toEqual([]);
     const pdf = "/api/reports/" + attemptId + "/pdf";
     expectCode(await request(pdf, { cookie: other }), 403, "FORBIDDEN");
     const download = await fetch(base + pdf, { headers: { cookie: candidate } });

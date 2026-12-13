@@ -26,7 +26,7 @@ type Result = { id: string; title: string; score: number; totalMarks: number; pe
 }> };
 
 export function Candidate({ section, examId, attemptId, userId, name }: { section?: string; examId?: string; attemptId?: string; userId: string; name: string }) {
-  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva"
+  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva" && section !== "questions"
     && section !== "courses" && section !== "papers" && section !== "coach";
   const exams = useResource<ExamBuckets>(relevant ? "/api/candidate/exams" : null, relevant ? 15_000 : undefined);
   const data = exams.data;
@@ -36,7 +36,7 @@ export function Candidate({ section, examId, attemptId, userId, name }: { sectio
     back="/candidate" allowPaste={exam.allowPaste} cameraRequired={exam.cameraCheck} title={exam.title} />;
 
   return <>
-    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "courses" ? (attemptId ? <CandidateCourse courseId={attemptId} /> : <CandidateCourses />)
+    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "questions" ? <VivaPanel sessionId={attemptId} /> : section === "courses" ? (attemptId ? <CandidateCourse courseId={attemptId} /> : <CandidateCourses />)
       : section === "papers" ? <PastPaper paperId={attemptId} /> : section === "coach" ? <CoachPanel attemptId={attemptId} /> : section === "disputes" ? <DisputesPanel role="candidate" /> : section === "results" ? <Results /> : section === "settings" ? <Preferences /> :
       <><Feedback error={exams.error} pending={exams.pending} />
         {exam ? <ExamEntry exam={exam} path={path} userId={userId} available={Boolean(data?.available.some((item) => item.id === exam.id))} /> :

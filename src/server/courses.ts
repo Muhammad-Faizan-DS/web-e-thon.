@@ -31,7 +31,7 @@ function uniqueViolation(error: unknown) {
   const value = error as { code?: string; cause?: { code?: string } } | null;
   return value?.code === "23505" || value?.cause?.code === "23505";
 }
-async function guarded<T>(work: () => Promise<T>): Promise<T> {
+export async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (error) {
     if (error instanceof ApiError) throw error;
     if (missingTable(error)) fail(503, "COURSES_NOT_MIGRATED", "Course pages need a database update. Ask the admin to run the latest migration.");
@@ -40,14 +40,14 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function ownedCourse(tx: Tx, examinerId: string, courseId: string) {
+export async function ownedCourse(tx: Tx, examinerId: string, courseId: string) {
   const [course] = await tx.select().from(courses).where(eq(courses.id, courseId)).for("update");
   if (!course) fail(404, "COURSE_NOT_FOUND", "This course page does not exist.");
   if (course.ownerId !== examinerId) fail(403, "FORBIDDEN", "This course page belongs to another examiner.");
   return course;
 }
 
-const courseExams = (db: Db, course: Pick<Course, "ownerId" | "code">) => db.select({ id: exams.id, title: exams.title, status: exams.status,
+export const courseExams = (db: Db, course: Pick<Course, "ownerId" | "code">) => db.select({ id: exams.id, title: exams.title, status: exams.status,
   examType: exams.examType, startsAt: exams.startsAt, endsAt: exams.endsAt, resultsPublished: exams.resultsPublished, totalMarks: exams.totalMarks })
   .from(exams).where(and(eq(exams.examinerId, course.ownerId), sql`${examCode} = ${course.code}`)).orderBy(desc(exams.startsAt));
 
@@ -78,12 +78,18 @@ export async function paperContent(db: Db, examId: string, include: { answers: b
     const question = row.snapshot;
     const rubric = latest.get(row.questionId);
     return {
-      number: index + 1, section: row.section, type: question.type, text: question.text, marks: question.marks, topic: question.topic,
+      id: row.questionId, number: index + 1, section: row.section, type: question.type, text: question.text, marks: question.marks, topic: question.topic,
       options: question.options.map((option) => include.answers ? { id: option.id, text: option.text, isCorrect: option.isCorrect } : { id: option.id, text: option.text }),
       ...include.rubrics && question.type === "written" && rubric ? { rubric: { criteria: rubric.criteria.map(({ label, points, guidance }) => ({ label, points, guidance })),
         modelAnswer: rubric.modelAnswer } } : {},
     };
   });
+}
+
+/** Exams (of `examIds`) with marking criteria saved for at least one question: "with marking criteria" is only said of those. */
+async function examsWithCriteria(db: Db, examIds: string[]) {
+  if (!examIds.length) return new Set<string>();
+  return new Set((await db.selectDistinct({ examId: rubrics.examId }).from(rubrics).where(inArray(rubrics.examId, examIds))).map((row) => row.examId));
 }
 
 // ── Examiner ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -136,11 +142,12 @@ export function examinerCourse(examinerId: string, courseId: string) {
     const released = list.length ? await tx.select().from(pastPapers).where(inArray(pastPapers.examId, list.map((exam) => exam.id))) : [];
     const [students] = list.length ? await tx.select({ total: sql<number>`count(distinct ${enrollments.candidateId})::int` }).from(enrollments)
       .where(inArray(enrollments.examId, list.map((exam) => exam.id))) : [{ total: 0 }];
+    const criteria = await examsWithCriteria(tx, released.map((row) => row.examId));
     const exams = [];
     for (const exam of list) {
       const paper = released.find((row) => row.examId === exam.id);
-      exams.push({ ...exam, paper: paper ? { id: paper.id, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics, note: paper.note,
-        releasedAt: paper.releasedAt, otherCourse: paper.courseId !== course.id } : null,
+      exams.push({ ...exam, paper: paper ? { id: paper.id, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics,
+        hasCriteria: paper.includeRubrics && criteria.has(exam.id), note: paper.note, releasedAt: paper.releasedAt, otherCourse: paper.courseId !== course.id } : null,
         inUse: exam.resultsPublished ? await questionsInUse(tx, examinerId, exam.id) : [] });
     }
     return { course, exams, students: students.total };
@@ -212,7 +219,7 @@ export async function candidateCourses(candidateId: string) {
   }
 }
 
-async function memberCourse(db: Db, candidateId: string, courseId: string) {
+export async function memberCourse(db: Db, candidateId: string, courseId: string) {
   const row = (await memberCourses(db, candidateId)).find((entry) => entry.course.id === courseId);
   if (!row) fail(404, "COURSE_NOT_FOUND", "This course is not one of yours.");
   return row;
@@ -227,6 +234,7 @@ export function candidateCourse(candidateId: string, courseId: string) {
       .where(and(eq(enrollments.candidateId, candidateId), inArray(enrollments.examId, list.length ? list.map((exam) => exam.id) : [course.id])))).map((row) => row.examId));
     const papers = await db.select({ id: pastPapers.id, examId: pastPapers.examId, includeAnswers: pastPapers.includeAnswers, includeRubrics: pastPapers.includeRubrics,
       note: pastPapers.note, releasedAt: pastPapers.releasedAt }).from(pastPapers).where(eq(pastPapers.courseId, course.id)).orderBy(desc(pastPapers.releasedAt));
+    const criteria = await examsWithCriteria(db, papers.filter((paper) => paper.includeRubrics).map((paper) => paper.examId));
     return {
       course: { id: course.id, code: course.code, title: course.title, description: course.description, term: course.term, outcomes: course.outcomes,
         weeks: [...course.weeks].sort((a, b) => a.week - b.week), teacher },
@@ -235,7 +243,7 @@ export function candidateCourse(candidateId: string, courseId: string) {
         ({ id, title, examType, startsAt, endsAt, resultsPublished })),
       papers: papers.map((paper) => {
         const exam = list.find((item) => item.id === paper.examId);
-        return { ...paper, title: exam?.title ?? "Past paper", examType: exam?.examType ?? null, sat: mine.has(paper.examId), totalMarks: exam?.totalMarks ?? null,
+        return { ...paper, hasCriteria: criteria.has(paper.examId), title: exam?.title ?? "Past paper", examType: exam?.examType ?? null, sat: mine.has(paper.examId), totalMarks: exam?.totalMarks ?? null,
           date: exam?.startsAt ?? null };
       }).filter((paper) => list.some((exam) => exam.id === paper.examId)),
     };
@@ -251,11 +259,47 @@ export function candidatePaper(candidateId: string, paperId: string) {
     const [exam] = await db.select().from(exams).where(eq(exams.id, paper.examId));
     // The exam must still belong to the course (its code or owner could have changed since release).
     if (!exam || exam.examinerId !== course.ownerId || normalCode(exam.course) !== course.code) fail(404, "PAPER_NOT_FOUND", "This past paper is not available.");
+    const questions = await paperContent(db, exam.id, { answers: paper.includeAnswers, rubrics: paper.includeRubrics });
     return {
       course: { id: course.id, code: course.code, title: course.title },
-      paper: { id: paper.id, title: exam.title, examType: exam.examType, date: exam.startsAt, durationMin: exam.durationMin, totalMarks: exam.totalMarks,
+      paper: { hasCriteria: questions.some((question) => "rubric" in question), id: paper.id, title: exam.title, examType: exam.examType, date: exam.startsAt, durationMin: exam.durationMin, totalMarks: exam.totalMarks,
         instructions: exam.instructions, note: paper.note, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics, releasedAt: paper.releasedAt },
-      questions: await paperContent(db, exam.id, { answers: paper.includeAnswers, rubrics: paper.includeRubrics }),
+      questions,
     };
+  });
+}
+
+/**
+ * Course practice: the questions of the course's papers released **with answers**, for self-paced revision on the candidate's
+ * device. Nothing here is new to the candidate (every answer was already released), nothing is marked and nothing is stored.
+ * A question that appears on several papers is listed once, under the most recent paper. Written questions are included
+ * only when their paper was released with marking criteria and they have a model answer or criteria to compare with.
+ */
+export function coursePractice(candidateId: string, courseId: string) {
+  return guarded(async () => {
+    const db = database();
+    const { course } = await memberCourse(db, candidateId, courseId);
+    const list = await courseExams(db, course);
+    const papers = (await db.select().from(pastPapers).where(and(eq(pastPapers.courseId, course.id), eq(pastPapers.includeAnswers, true)))
+      .orderBy(desc(pastPapers.releasedAt))).filter((paper) => list.some((exam) => exam.id === paper.examId));
+    const seen = new Set<string>();
+    const sources = [];
+    const questions = [];
+    for (const paper of papers) {
+      const title = list.find((exam) => exam.id === paper.examId)!.title;
+      let count = 0;
+      for (const question of await paperContent(db, paper.examId, { answers: true, rubrics: paper.includeRubrics })) {
+        if (seen.has(question.id)) continue;
+        if (question.type === "written" ? !question.rubric : !question.options.some((option) => option.isCorrect)) continue;
+        seen.add(question.id);
+        count++;
+        questions.push({ id: question.id, paperId: paper.id, paper: title, topic: question.topic?.trim() || "General", type: question.type, text: question.text,
+          marks: question.marks, options: question.options, ...question.rubric ? { rubric: question.rubric } : {} });
+      }
+      if (count) sources.push({ id: paper.id, title, questions: count });
+    }
+    const topics = [...questions.reduce((map, question) => map.set(question.topic, (map.get(question.topic) ?? 0) + 1), new Map<string, number>())]
+      .map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+    return { course: { id: course.id, code: course.code, title: course.title }, papers: sources, topics, questions };
   });
 }

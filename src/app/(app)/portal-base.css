@@ -223,6 +223,12 @@
 :where(.portal-root) .viva-note{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 :where(.portal-root) .viva-recorded{margin:8px 0 0}
 :where(.portal-root) .viva-review button.link{background:none;border:0;padding:0;min-height:0;text-decoration:underline;color:inherit;font-weight:600;cursor:pointer}
+/* "Ask, don't accuse": the ask form on an incident, boxed apart from the decision form below it. */
+:where(.portal-root) .incident-ask{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border-radius:12px;border:2px dashed var(--lilac-ink);background:var(--lilac-soft)}
+:where(.portal-root) .incident-ask p{margin:0}
+:where(.portal-root) .incident-ask .inline-check{display:flex;gap:8px;align-items:center;font-weight:600}
+:where(.portal-root) .incident-ask textarea{width:100%}
+:where(.portal-root) .incident-ask button{justify-self:start}
 :where(.portal-root) .viva-question-pick{margin-top:8px;font-weight:400}
 :where(.portal-root) .viva-question-pick select{max-width:100%}
 /* Learning coach (PRD §24.14) */
@@ -559,3 +565,102 @@
 @media (prefers-reduced-motion:reduce){:where(.portal-root) .course-card{transition:none}:where(.portal-root) .course-card:hover{transform:none}}
 @media print{:where(.portal-root) .past-paper{box-shadow:none;border:0;padding:0}:where(.portal-root) .exam-crumbs,:where(.portal-root) .side-nav{display:none!important}
   :where(.portal-root) .paper-options li[data-correct=true]{outline:1px solid currentColor}}
+
+/* Course practice: self-paced revision from papers released with answers. */
+:where(.portal-root) .course-practise{align-self:flex-start;margin-top:4px}
+:where(.portal-root) .practice-setup{display:grid;gap:14px}
+:where(.portal-root) .practice-setup p{margin:0}
+:where(.portal-root) .practice-row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end}
+:where(.portal-root) .practice-row>label{flex:1;min-width:240px}
+:where(.portal-root) .practice-sizes,:where(.portal-root) .practice-topic-pick{border:0;margin:0;padding:0;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+:where(.portal-root) .practice-sizes legend,:where(.portal-root) .practice-topic-pick legend{font-weight:600;margin-bottom:6px;padding:0;width:100%}
+:where(.portal-root) .practice-question{display:grid;gap:12px}
+:where(.portal-root) .practice-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.9rem;font-weight:600}
+:where(.portal-root) .practice-text{font-size:1.15rem;margin:0;white-space:pre-wrap;outline:none}
+:where(.portal-root) .practice-options{border:0;margin:0;padding:0;display:grid;gap:8px}
+:where(.portal-root) .practice-options legend{margin-bottom:6px;padding:0}
+:where(.portal-root) .practice-option{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-weight:500}
+:where(.portal-root) .practice-option input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+:where(.portal-root) .practice-option:has(input:checked){border-color:var(--accent)}
+:where(.portal-root) .practice-option:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+:where(.portal-root) .practice-option[data-state=right]{background:var(--primary-soft);border-color:var(--accent)}
+:where(.portal-root) .practice-option[data-state=wrong]{background:var(--danger-soft);border-color:var(--danger)}
+:where(.portal-root) .practice-options:disabled .practice-option{cursor:default}
+:where(.portal-root) .practice-wrong{margin-left:auto;font-size:.78rem;font-weight:700;color:var(--danger)}
+:where(.portal-root) .practice-verdict{min-height:1.4em;margin:8px 0 0;font-weight:700}
+:where(.portal-root) .practice-score{font-size:1.3rem;margin:0 0 8px}
+:where(.portal-root) .practice-topics{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;max-width:420px}
+:where(.portal-root) .practice-topics li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border)}
+:where(.portal-root) .practice-progress summary{cursor:pointer;font-weight:600}
+:where(.portal-root) .practice-progress[open]{display:grid;gap:8px}
+
+/* Course gradebook. */
+:where(.portal-root) .gradebook-tools{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+:where(.portal-root) .gradebook-tools label{min-width:220px}
+:where(.portal-root) .gradebook-tools p{margin:0 0 8px auto}
+:where(.portal-root) .gradebook-scroll{max-height:70vh;overflow:auto}
+:where(.portal-root) .gradebook table{border-collapse:separate;border-spacing:0;min-width:100%}
+:where(.portal-root) .gradebook th,:where(.portal-root) .gradebook td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+:where(.portal-root) .gradebook thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+:where(.portal-root) .gradebook tbody th,:where(.portal-root) .gradebook tfoot th{position:sticky;left:0;background:var(--surface);font-weight:600}
+:where(.portal-root) .gradebook thead th:first-child{left:0;z-index:2}
+:where(.portal-root) .gradebook tfoot td,:where(.portal-root) .gradebook tfoot th{background:var(--surface-2)}
+:where(.portal-root) .gradebook-sub{display:block;font-size:.78rem;font-weight:400;color:var(--muted-foreground)}
+:where(.portal-root) .gradebook-name{display:block}
+:where(.portal-root) .gradebook-state{font-size:.85rem;color:var(--muted-foreground)}
+:where(.portal-root) .gradebook td[data-state=awaiting_grading] .gradebook-state{color:var(--sun-ink)}
+:where(.portal-root) .gradebook td[data-state=missed] .gradebook-state,:where(.portal-root) .gradebook td[data-state=voided] .gradebook-state{color:var(--danger)}
+:where(.portal-root) .gradebook-total{background:var(--primary-soft)}
+:where(.portal-root) .grades-total{font-size:1.1rem;margin:0 0 8px}
+:where(.portal-root) .grades-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+:where(.portal-root) .gradebook tbody th,:where(.portal-root) .gradebook tfoot th{text-transform:none;letter-spacing:normal;font-size:.95rem;color:var(--foreground)}
+:where(.portal-root) .gradebook thead .gradebook-sub{text-transform:none;letter-spacing:normal}
+
+/* Course materials: links per week. */
+:where(.portal-root) .course-materials{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+:where(.portal-root) .course-materials li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--surface-2)}
+:where(.portal-root) .course-materials li>span:last-child{display:grid;gap:2px}
+:where(.portal-root) .course-materials input{width:18px;height:18px;margin-top:2px;accent-color:var(--accent);flex:none}
+:where(.portal-root) .course-materials li[data-done=true] a{text-decoration:line-through;color:var(--muted-foreground)}
+:where(.portal-root) .course-material-icon{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;flex:none;background:var(--sky-soft);color:var(--sky-ink)}
+:where(.portal-root) .course-material-icon[data-kind=slides]{background:var(--lilac-soft);color:var(--lilac-ink)}
+:where(.portal-root) .course-material-icon[data-kind=video]{background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .course-material-icon[data-kind=notes]{background:var(--primary-soft);color:var(--accent-dark)}
+:where(.portal-root) .course-materials a{font-weight:600}
+:where(.portal-root) .course-material-meta{font-size:.78rem;color:var(--muted-foreground)}
+:where(.portal-root) .course-material-note{font-size:.85rem}
+:where(.portal-root) .course-materials-progress{margin:0 0 8px}
+:where(.portal-root) .course-materials-edit{display:grid;gap:8px;margin-top:10px}
+:where(.portal-root) .course-materials-edit .grading-label{margin:0}
+:where(.portal-root) .course-material-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:8px;border-radius:10px;background:var(--surface-2)}
+:where(.portal-root) .course-kind-field{width:120px;flex:none}
+:where(.portal-root) .course-materials-edit>button{justify-self:start}
+
+/* CLO report. */
+:where(.portal-root) .course-topics-field{flex-basis:100%;font-size:.9rem}
+:where(.portal-root) .course-row:has(.course-topics-field){flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border)}
+:where(.portal-root) .course-topic-chips{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
+:where(.portal-root) .course-topic-chip{padding:4px 10px;font-size:.82rem;border-radius:999px}
+:where(.portal-root) .clo-controls{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
+:where(.portal-root) .clo-controls label{display:flex;gap:10px;align-items:center}
+:where(.portal-root) .clo-controls p{margin:0 0 8px auto}
+:where(.portal-root) .clo-list{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+:where(.portal-root) .clo-card{display:grid;gap:12px}
+:where(.portal-root) .clo-head{display:flex;gap:10px;align-items:baseline}
+:where(.portal-root) .clo-head p{margin:0;font-weight:600}
+:where(.portal-root) .clo-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+:where(.portal-root) .clo-figures>div{display:grid;gap:4px;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+:where(.portal-root) .clo-label{font-size:.85rem;color:var(--muted-foreground)}
+:where(.portal-root) .clo-big{font-size:1.5rem}
+:where(.portal-root) .clo-bar{display:block;height:8px;border-radius:999px;background:var(--border);overflow:hidden;min-width:80px}
+:where(.portal-root) .clo-bar span{display:block;height:100%;background:var(--accent);border-radius:inherit}
+:where(.portal-root) .clo-meta{margin:0}
+:where(.portal-root) .clo-exams{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-width:480px}
+:where(.portal-root) .clo-exams li{display:flex;justify-content:space-between;gap:12px;font-size:.9rem;padding:3px 0;border-bottom:1px solid var(--border)}
+:where(.portal-root) .clo-students summary{cursor:pointer;font-weight:700}
+:where(.portal-root) .clo-students th[scope=row]{text-transform:none;letter-spacing:normal;font-size:.95rem;color:var(--foreground)}
+:where(.portal-root) .clo-students td[data-below=true]{color:var(--danger);font-weight:600}
+:where(.portal-root) .clo-mine{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:10px}
+:where(.portal-root) .clo-mine li{display:grid;grid-template-columns:auto 1fr minmax(100px,180px) 56px;gap:10px;align-items:center}
+:where(.portal-root) .clo-mine li>.muted{grid-column:3/5}
+@media (max-width:640px){:where(.portal-root) .clo-mine li{grid-template-columns:auto 1fr}:where(.portal-root) .clo-mine .clo-bar{grid-column:1/-1}}

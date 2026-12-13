@@ -50,6 +50,7 @@ next-env.d.ts
 
 # SecureExam
 .next-check/
+.pglite/
 *.key
 coverage/
 SecureExam-agent-kit.zip

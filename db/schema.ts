@@ -376,7 +376,7 @@ export const vivaSettings = pgTable("viva_settings", {
 
 export const vivaSessions = pgTable("viva_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
-  attemptId: uuid("attempt_id").notNull().unique(),
+  attemptId: uuid("attempt_id").notNull(),
   questionId: uuid("question_id").notNull(),
   status: text("status").$type<"open" | "completed">().notNull().default("open"),
   createdAt: time("created_at").notNull().defaultNow(),
@@ -386,13 +386,21 @@ export const vivaSessions = pgTable("viva_sessions", {
   reviewNote: text("review_note"),
   reviewedBy: uuid("reviewed_by").references(() => users.id),
   reviewedAt: time("reviewed_at"),
-}, (t) => [foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
+  /**
+   * "Ask, don't accuse": set when the examiner asked about an integrity incident instead of deciding on the signals alone.
+   * One question thread per incident; the exam-wide viva (incident_id null) stays one per attempt.
+   */
+  incidentId: uuid("incident_id").unique().references(() => incidents.id),
+  requestedBy: uuid("requested_by").references(() => users.id),
+}, (t) => [foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] }),
+  uniqueIndex("viva_sessions_exam_viva_unique").on(t.attemptId).where(sql`${t.incidentId} is null`)]);
 
 export const vivaTurns = pgTable("viva_turns", {
   sessionId: uuid("session_id").notNull().references(() => vivaSessions.id),
   turn: integer("turn").notNull(),
   question: text("question").notNull(),
-  source: text("source").$type<"live_ai" | "prepared">().notNull(),
+  /** "examiner": the examiner wrote this question themselves (incident inquiries). */
+  source: text("source").$type<"live_ai" | "prepared" | "examiner">().notNull(),
   model: text("model"),
   askedAt: time("asked_at").notNull().defaultNow(),
   answer: text("answer"),
@@ -444,8 +452,11 @@ export const studioDrafts = pgTable("studio_drafts", {
  * examiner's published exams with the same course code. Past papers are released by the examiner only after results are
  * published, with answers and marking criteria only when chosen.
  */
-export type CourseOutcome = { id: string; text: string };
-export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[] };
+/** `topics` is optional: pages saved before the CLO report have none (jsonb, no migration). */
+export type CourseOutcome = { id: string; text: string; topics?: string[] };
+export type CourseMaterial = { title: string; url: string; kind: "slides" | "reading" | "video" | "notes" | "link"; note: string };
+/** `materials` is optional: pages saved before course materials existed have none (no migration; jsonb). */
+export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[]; materials?: CourseMaterial[] };
 export const courses = pgTable("courses", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: uuid("owner_id").notNull().references(() => users.id),

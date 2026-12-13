@@ -1,6 +1,6 @@
 {
-  "id": "979e9aa7-a034-4287-ac96-e50e6eecece6",
-  "prevId": "8b53f397-9be5-4ef5-ab4c-2e3b8f93feca",
+  "id": "88178534-1115-4e88-99d2-2acbd3b5eac5",
+  "prevId": "4783397a-bbb6-416f-8a7a-929a2f6d8902",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2629,254 +2629,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.insight_recaps": {
-      "name": "insight_recaps",
-      "schema": "",
-      "columns": {
-        "exam_id": {
-          "name": "exam_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "finding_key": {
-          "name": "finding_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "count": {
-          "name": "count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total": {
-          "name": "total",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recap": {
-          "name": "recap",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "exercise": {
-          "name": "exercise",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "edited_by": {
-          "name": "edited_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "edited_at": {
-          "name": "edited_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "insight_recaps_exam_id_exams_id_fk": {
-          "name": "insight_recaps_exam_id_exams_id_fk",
-          "tableFrom": "insight_recaps",
-          "tableTo": "exams",
-          "columnsFrom": [
-            "exam_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "insight_recaps_created_by_users_id_fk": {
-          "name": "insight_recaps_created_by_users_id_fk",
-          "tableFrom": "insight_recaps",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "insight_recaps_edited_by_users_id_fk": {
-          "name": "insight_recaps_edited_by_users_id_fk",
-          "tableFrom": "insight_recaps",
-          "tableTo": "users",
-          "columnsFrom": [
-            "edited_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "insight_recaps_exam_id_finding_key_pk": {
-          "name": "insight_recaps_exam_id_finding_key_pk",
-          "columns": [
-            "exam_id",
-            "finding_key"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.integrity_briefings": {
-      "name": "integrity_briefings",
-      "schema": "",
-      "columns": {
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "claims": {
-          "name": "claims",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_count": {
-          "name": "event_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "reviewed_by": {
-          "name": "reviewed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "integrity_briefings_attempt_id_attempts_id_fk": {
-          "name": "integrity_briefings_attempt_id_attempts_id_fk",
-          "tableFrom": "integrity_briefings",
-          "tableTo": "attempts",
-          "columnsFrom": [
-            "attempt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "integrity_briefings_created_by_users_id_fk": {
-          "name": "integrity_briefings_created_by_users_id_fk",
-          "tableFrom": "integrity_briefings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "integrity_briefings_reviewed_by_users_id_fk": {
-          "name": "integrity_briefings_reviewed_by_users_id_fk",
-          "tableFrom": "integrity_briefings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "reviewed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.events": {
       "name": "events",
       "schema": "",
@@ -4407,9 +4159,38 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "incident_id": {
+          "name": "incident_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "viva_sessions_exam_viva_unique": {
+          "name": "viva_sessions_exam_viva_unique",
+          "columns": [
+            {
+              "expression": "attempt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"viva_sessions\".\"incident_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "viva_sessions_reviewed_by_users_id_fk": {
           "name": "viva_sessions_reviewed_by_users_id_fk",
@@ -4417,6 +4198,32 @@
           "tableTo": "users",
           "columnsFrom": [
             "reviewed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "viva_sessions_incident_id_incidents_id_fk": {
+          "name": "viva_sessions_incident_id_incidents_id_fk",
+          "tableFrom": "viva_sessions",
+          "tableTo": "incidents",
+          "columnsFrom": [
+            "incident_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "viva_sessions_requested_by_users_id_fk": {
+          "name": "viva_sessions_requested_by_users_id_fk",
+          "tableFrom": "viva_sessions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "requested_by"
           ],
           "columnsTo": [
             "id"
@@ -4442,11 +4249,11 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "viva_sessions_attempt_id_unique": {
-          "name": "viva_sessions_attempt_id_unique",
+        "viva_sessions_incident_id_unique": {
+          "name": "viva_sessions_incident_id_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "attempt_id"
+            "incident_id"
           ]
         }
       },

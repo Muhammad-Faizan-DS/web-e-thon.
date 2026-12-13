@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight, Award, CalendarClock, CircleCheckBig, PlayCircle, Settings } from "lucide-react";
-import { inOrder } from "@/server/database";
 import { Status } from "@/components/workspaces/common";
 import { requireUser } from "@/components/dashboard/guard";
 import { DashboardHero, DashboardShell, StatGrid, ToolLinks } from "@/components/dashboard/shell";
@@ -29,7 +28,7 @@ function ExamCard({ exam, tone, when, href, cta }: { exam: ExamRow; tone: string
 
 export default async function CandidateDashboard() {
   const user = await requireUser("candidate");
-  const [buckets, results, vivas] = await inOrder([candidateExams(user.id), candidateResults(user.id), candidateVivas(user.id)]);
+  const [buckets, results, vivas] = await Promise.all([candidateExams(user.id), candidateResults(user.id), candidateVivas(user.id)]);
   const available = buckets.available as ExamRow[];
   const upcoming = buckets.upcoming as ExamRow[];
   const completed = buckets.completed as ExamRow[];
@@ -55,11 +54,12 @@ export default async function CandidateDashboard() {
       { label: "Results", value: results.length, icon: Award, tone: "sun", hint: average === null ? undefined : `Average ${average}%` },
     ]} />
     <div className="layout"><div className="stack">
-      {vivas.length > 0 && <section className="panel viva-waiting tone-sun"><h2>Short viva waiting</h2>
+      {vivas.length > 0 && <section className="panel viva-waiting tone-sun"><h2>{vivas.some((viva) => viva.kind === "inquiry") ? "Your examiner has a question" : "Short viva waiting"}</h2>
         <p>Your examiner asked a question or two about a written answer. No timer; answer in your own words.</p>
-        <ul className="exam-cards">{vivas.map((viva) => <li key={viva.attemptId} className="exam-card tone-sun"><div className="exam-card-body"><strong>{viva.title}</strong>
-          <small>{viva.started ? "Started: carry on where you left off" : "Not started yet"}</small></div>
-          <Link className="button exam-card-cta" href={`/candidate/viva/${viva.attemptId}`}>{viva.started ? "Continue" : "Start"}<ArrowRight aria-hidden="true" size={15} /></Link></li>)}</ul>
+        <ul className="exam-cards">{vivas.map((viva) => <li key={viva.sessionId ?? viva.attemptId} className="exam-card tone-sun"><div className="exam-card-body"><strong>{viva.title}</strong>
+          <small>{viva.kind === "inquiry" ? (viva.started ? "Question from your examiner: carry on where you left off" : "Question from your examiner while reviewing your exam")
+            : viva.started ? "Started: carry on where you left off" : "Not started yet"}</small></div>
+          <Link className="button exam-card-cta" href={viva.href}>{viva.kind === "inquiry" ? (viva.started ? "Continue" : "Answer") : viva.started ? "Continue" : "Start"}<ArrowRight aria-hidden="true" size={15} /></Link></li>)}</ul>
       </section>}
       <section className="panel"><h2>My exams</h2>
         {available.length + upcoming.length === 0 ? <p className="empty">No open or upcoming exams. New ones appear here as soon as an examiner invites you.</p>

@@ -4,7 +4,7 @@ import type { cameraExceptionInput, incidentReview, liveLimitInput, announcement
 import type { z } from "zod";
 import { audit } from "./admin";
 import type { Actor } from "./auth";
-import { database, inOrder, type Tx } from "./database";
+import { database, type Tx } from "./database";
 
 /** A candidate counts as online when the server heard a heartbeat (sent every 15 s) within this window. */
 const onlineWindowMs = 45_000;
@@ -12,6 +12,7 @@ import { fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { enrolledCandidateIds, notify } from "./notifications";
+import { askableAnswers, incidentInquiries } from "./viva";
 
 export async function monitor(actor: Actor, examId: string) {
   const db = database();
@@ -21,7 +22,7 @@ export async function monitor(actor: Actor, examId: string) {
   await db.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
     .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), expiredBy(new Date())));
   const relevant = and(eq(attempts.examId, examId), eq(attempts.isSandbox, false));
-  const [roster, live, flags, logs, alerts, news, reads] = await inOrder([
+  const [roster, live, flags, logs, alerts, news, reads] = await Promise.all([
     db.select({ enrollmentId: enrollments.id, candidateId: users.id, name: users.name, email: users.email, isExternal: users.isExternal,
       enrollmentStatus: enrollments.status, openLimitOverride: enrollments.openLimitOverride })
       .from(enrollments).innerJoin(users, eq(users.id, enrollments.candidateId)).where(eq(enrollments.examId, examId)).orderBy(asc(users.name)),
@@ -55,6 +56,18 @@ export async function monitor(actor: Actor, examId: string) {
     .from(integrityEvents).leftJoin(attemptQuestions, and(eq(attemptQuestions.attemptId, integrityEvents.attemptId),
       eq(attemptQuestions.questionId, integrityEvents.questionId)))
     .where(inArray(integrityEvents.incidentId, flags.map(({ incident }) => incident.id))).orderBy(asc(integrityEvents.at)).limit(2_000) : [];
+  // "Ask, don't accuse": each incident's question thread, and what can still be asked about (unreviewed, submitted, unpublished).
+  const submittedIds = new Set(live.filter((row) => ["submitted", "auto_submitted", "graded"].includes(row.status)).map(({ id }) => id));
+  const [inquiries, askable] = await Promise.all([incidentInquiries(db, flags.map(({ incident }) => incident.id)),
+    exam.resultsPublished ? new Map<string, Array<{ qid: string; questionNumber: number }>>()
+      : askableAnswers(db, [...new Set(flags.filter(({ incident }) => incident.reviewStatus === "unreviewed" && submittedIds.has(incident.attemptId))
+        .map(({ incident }) => incident.attemptId))])]);
+  const askableFor = (incidentId: string, attemptId: string) => {
+    if (inquiries.has(incidentId)) return [];
+    const flagged = new Set(events.filter((item) => item.incidentId === incidentId && item.qid).map((item) => item.qid));
+    return (askable.get(attemptId) ?? []).map((item) => ({ ...item, flagged: flagged.has(item.qid) }))
+      .sort((a, b) => Number(b.flagged) - Number(a.flagged) || a.questionNumber - b.questionNumber);
+  };
   const ids = events.map(({ id }) => id);
   const frames = ids.length ? await db.select({ id: snapshots.id, eventId: snapshots.eventId, seq: snapshots.seq })
     .from(snapshots).where(inArray(snapshots.eventId, ids)).orderBy(asc(snapshots.seq)) : [];
@@ -98,7 +111,8 @@ export async function monitor(actor: Actor, examId: string) {
     exam: { id: exam.id, title: exam.title, startsAt: exam.startsAt, endsAt: exam.endsAt, integrityMode: exam.settings.integrityMode },
     serverNow: new Date(now).toISOString(), summary, candidates,
     attempts: live.map(({ scoreCents, ...row }) => ({ ...row, score: scoreCents !== null && exam.resultsPublished ? scoreCents / 100 : null })),
-    totalMarks: exam.totalMarks, incidents: flags.map(({ incident, candidate }) => ({ ...incident, candidate })), events, frames, gaps: logs, keyAlerts: alerts,
+    totalMarks: exam.totalMarks, incidents: flags.map(({ incident, candidate }) => ({ ...incident, candidate,
+      inquiry: inquiries.get(incident.id) ?? null, askable: incident.reviewStatus === "unreviewed" ? askableFor(incident.id, incident.attemptId) : [] })), events, frames, gaps: logs, keyAlerts: alerts,
     announcements: news.map((item) => ({ ...item, readCount: readCount.get(item.id) ?? 0, audience: item.targetCandidateId ? 1 : candidates.length,
       target: item.targetCandidateId ? roster.find(({ candidateId }) => candidateId === item.targetCandidateId)?.name ?? null : null })),
   };

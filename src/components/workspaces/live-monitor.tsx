@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Feedback, Status, formatDate } from "./common";
 import { request, useAction, useResource } from "./client";
 import { IntegrityBriefing } from "./examiner-insights";
+import { AskCandidate, type IncidentInquiry } from "./viva";
 
 type Tile = {
   enrollmentId: string; candidateId: string; name: string; email: string; isExternal: boolean; attemptId: string | null; status: string;
@@ -13,7 +14,8 @@ type Tile = {
   handRaisedAt: string | null; handMessage: string | null; keyLocked: boolean;
   incidents: { priority: number; review: number; low: number; unreviewed: number; total: number };
 };
-type Incident = { id: string; attemptId: string; candidate: string; priority: string; summary: string; reviewStatus: string; endedAt: string; note?: string };
+type Incident = { id: string; attemptId: string; candidate: string; priority: string; summary: string; reviewStatus: string; endedAt: string; note?: string;
+  inquiry: IncidentInquiry | null; askable: Array<{ qid: string; questionNumber: number; flagged: boolean }> };
 type Monitor = {
   exam: { id: string; title: string; startsAt: string; endsAt: string; integrityMode: string };
   serverNow: string;
@@ -91,7 +93,7 @@ export function MonitorPanel({ examId, readOnly = false }: { examId: string; rea
         </button>)}
       </section>
       <aside className="monitor-side">
-        {current ? <CandidatePanel tile={current} data={data} api={api} readOnly={readOnly} job={job} onClose={() => setSelected(null)} />
+        {current ? <CandidatePanel tile={current} data={data} api={api} readOnly={readOnly} job={job} reload={monitor.reload} onClose={() => setSelected(null)} />
           : <AlertsInbox data={data} onOpen={setSelected} />}
       </aside>
     </div>
@@ -145,7 +147,8 @@ function AlertsInbox({ data, onOpen }: { data: Monitor; onOpen: (enrollmentId: s
   </section>;
 }
 
-function CandidatePanel({ tile, data, api, readOnly, job, onClose }: {
+function CandidatePanel({ tile, data, api, readOnly, job, reload, onClose }: {
+  reload: () => Promise<void>;
   tile: Tile; data: Monitor; api: string; readOnly: boolean; job: ReturnType<typeof useAction>; onClose: () => void;
 }) {
   const incidents = data.incidents.filter((incident) => incident.attemptId === tile.attemptId);
@@ -184,11 +187,12 @@ function CandidatePanel({ tile, data, api, readOnly, job, onClose }: {
     {tile.attemptId && incidents.length > 0 && <IntegrityBriefing key={tile.attemptId} attemptId={tile.attemptId} readOnly={readOnly} />}
     <h3>Integrity timeline</h3>
     {!incidents.length && <p className="empty">No signals recorded.</p>}
-    {incidents.map((incident) => <IncidentCard key={incident.id} incident={incident} data={data} readOnly={readOnly} job={job} />)}
+    {incidents.map((incident) => <IncidentCard key={incident.id} incident={incident} data={data} readOnly={readOnly} job={job} reload={reload} />)}
   </section>;
 }
 
-function IncidentCard({ incident, data, readOnly, job }: { incident: Incident; data: Monitor; readOnly: boolean; job: ReturnType<typeof useAction> }) {
+function IncidentCard({ incident, data, readOnly, job, reload }: { incident: Incident; data: Monitor; readOnly: boolean; job: ReturnType<typeof useAction>;
+  reload: () => Promise<void> }) {
   const events = data.events.filter((event) => event.incidentId === incident.id);
   return <details className="incident" data-priority={incident.priority} open={incident.reviewStatus === "unreviewed"}>
     <summary><span className="badge" data-priority={incident.priority}>{incident.priority}</span> {incident.summary} <Status value={incident.reviewStatus} /></summary>
@@ -197,6 +201,8 @@ function IncidentCard({ incident, data, readOnly, job }: { incident: Incident; d
       {data.frames.filter((frame) => frame.eventId === item.id).length > 0 && <span className="frames">
         {data.frames.filter((frame) => frame.eventId === item.id).map((frame) => <Snapshot key={frame.id} id={frame.id} seq={frame.seq} />)}</span>}
     </li>)}</ol>
+    {(incident.inquiry || incident.reviewStatus === "unreviewed") && <AskCandidate incidentId={incident.id} inquiry={incident.inquiry}
+      askable={incident.askable ?? []} readOnly={readOnly} onAsked={reload} />}
     {!readOnly && incident.reviewStatus === "unreviewed" && <form className="compact" onSubmit={(event) => {
       event.preventDefault();
       const detail = new FormData(event.currentTarget);

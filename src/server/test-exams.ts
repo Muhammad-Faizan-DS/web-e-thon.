@@ -204,12 +204,12 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
       created.push({ examId: exam.id, title: exam.title, key: null, test: "Empty draft exam: open Exam Studio, use the sample lecture and approve the drafts you check." });
       await seedCourseDemo(tx, examiner.id);
     }
-    // The learning coach demo needs the coach's tables (migration 0012); without them it is skipped.
+    // The learning coach demo needs the coach's tables (migration 0013); without them it is skipped.
     if (!cameraOnly && await copilotTablesReady(tx, "coach_settings")) {
       const exam = await seedCoachDemo(tx, examiner.id, [candidate.id]);
       created.push({ examId: exam.id, title: exam.title, key: null, test: "Published result with lost marks: as the candidate open My results and press Explain this mark, then Try another question." });
     }
-    // Examiner tools demo (migration 0013): a graded sample cohort of demo candidates, this candidate first.
+    // Examiner tools demo (migration 0014): a graded sample cohort of demo candidates, this candidate first.
     if (!cameraOnly && await copilotTablesReady(tx, "insight_recaps")) {
       const others = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, "candidate"), eq(users.active, true),
         like(users.email, "candidate%@example.test"))).orderBy(users.email).limit(INSIGHTS_COHORT_MAX + 1);
