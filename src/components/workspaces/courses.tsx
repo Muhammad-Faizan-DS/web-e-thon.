@@ -102,7 +102,8 @@ export function CourseEditor({ courseId, initial, onSaved }: { courseId?: string
 
   function save(event: FormEvent) {
     event.preventDefault();
-    const payload = { ...form, outcomes: form.outcomes.filter((item) => item.id.trim() || item.text.trim()),
+    // Only the editable fields: the page record from the server also carries its id, owner and timestamps.
+    const payload = { code: form.code, title: form.title, description: form.description, term: form.term, outcomes: form.outcomes.filter((item) => item.id.trim() || item.text.trim()),
       weeks: form.weeks.filter((item) => item.topic.trim()).map((item) => ({ ...item, outcomes: item.outcomes.filter((id) => ids.includes(id)) })) };
     void job.run(async () => {
       const saved = (await request<{ id: string }>(courseId ? `/api/courses/${courseId}` : "/api/courses", courseId ? "PUT" : "POST", payload)).data;

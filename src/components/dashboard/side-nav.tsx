@@ -18,7 +18,8 @@ const menus: Record<Role, Array<[string, string, LucideIcon, Tone]>> = {
 };
 
 export function SideNav({ role, collapsed: initial }: { role: Role; collapsed: boolean }) {
-  const path = usePathname();
+  // A past paper lives under My courses in the menu.
+  const path = usePathname().replace(/^\/candidate\/papers(?=\/|$)/, "/candidate/courses");
   const nav = useRef<HTMLElement>(null);
   const [collapsed, setCollapsed] = useState(initial);
   const items = menus[role];
