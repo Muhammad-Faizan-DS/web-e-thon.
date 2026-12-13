@@ -10,6 +10,7 @@ import { notify } from "./notifications";
 import { newSessionId } from "./paper";
 import { explain, expiredBy, normalSaveGrace, recordGap, recordSignal, reviewCounts, saveGrace, settleDeparture, writeSignal } from "./integrity";
 import type { eventInput } from "@/lib/contracts/operations";
+import { issueReceipt } from "./receipts";
 
 type Attempt = typeof attempts.$inferSelect;
 type Action<T> = (tx: Tx, attempt: Attempt, now: Date) => Promise<T>;
@@ -234,6 +235,7 @@ export function submitAttempt(actor: Actor, attemptId: string, sessionId: string
     const submittedAt = status === "auto_submitted" ? attempt.deadlineAt : now;
     await tx.update(attempts).set({ status, submittedAt }).where(and(eq(attempts.id, attemptId), eq(attempts.status, "in_progress")));
     const result = await gradePracticeOnSubmit(tx, { ...attempt, status, submittedAt });
+    await issueReceipt(tx, attemptId); // the fingerprint of exactly what was submitted, signed now
     const after = await state(tx, { ...attempt, status: result ? "graded" : status, submittedAt });
     return result ? { ...after, result } : after;
   });
@@ -242,6 +244,7 @@ export function submitAttempt(actor: Actor, attemptId: string, sessionId: string
 export async function sweepExpired() {
   const updated = await database().update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
     .where(and(eq(attempts.status, "in_progress"), expiredBy(new Date()))).returning({ id: attempts.id });
+  for (const { id } of updated) await issueReceipt(database(), id);
   return { finalized: updated.length };
 }
 
