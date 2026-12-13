@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Feedback, Heading, Status, formatDate } from "./common";
 import { RequestError, request, useAction, useResource } from "./client";
 import { CoursePractice } from "./course-practice";
+import { MyGrades } from "./gradebook";
 
 /** Course hub (PRD §24.13): course pages (syllabus, outcomes, weekly plan) and past papers. */
 type Outcome = { id: string; text: string };
@@ -173,7 +174,8 @@ export function ExaminerCourse({ courseId }: { courseId: string }) {
   const data = page.data;
   return <><Crumbs root={["Courses", "/examiner/courses"]} items={[[data?.course.code ?? "Course"]]} />
     <Heading title={data ? `${data.course.code} · ${data.course.title}` : "Course"} note={data ? [data.course.term, `${data.students} student${data.students === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : undefined}
-      action={data && <button onClick={() => setEditing(!editing)}>{editing ? "Close editor" : "Edit page"}</button>} />
+      action={data && <div className="actions"><Link className="button" href={`/examiner/courses/${courseId}/gradebook`}>Gradebook</Link>
+        <button onClick={() => setEditing(!editing)}>{editing ? "Close editor" : "Edit page"}</button></div>} />
     <Feedback error={page.error} pending={page.pending} />
     {data && (editing ? <CourseEditor key={data.course.id} courseId={data.course.id} initial={data.course} onSaved={async () => { await page.reload(); setEditing(false); }} />
       : <div className="stack"><Syllabus course={data.course} />
@@ -271,6 +273,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
           }}>Practise this paper</button>}</li>)}</ul>}
       </section>
       {courseId && <CoursePractice courseId={courseId} paperId={practicePaper} />}
+      {courseId && <MyGrades courseId={courseId} />}
       <Syllabus course={data.course} />
       <section className="panel" aria-labelledby="my-exams-heading"><h2 id="my-exams-heading">Your exams in this course</h2>
         {data.exams.length === 0 ? <p className="empty">No exams yet.</p> : <ul className="course-papers">{data.exams.map((exam) => <li key={exam.id}>

@@ -29,7 +29,7 @@ export async function RoleView({ role, view, search }: { role: Role; view: strin
     </main>;
   }
   return <DashboardShell user={user}>
-    {user.role === "examiner" ? <Examiner section={section} examId={examId} attemptId={attempt} tab={section === "courses" ? search.code : tab} userId={user.id} name={user.name}
+    {user.role === "examiner" ? <Examiner section={section} examId={examId} attemptId={attempt} tab={section === "courses" ? view[2] ?? search.code : tab} userId={user.id} name={user.name}
       courseId={section === "courses" ? view[1] : undefined} />
       : user.role === "admin" ? <Administrator section={section} examId={examId} userId={user.id} demo={demoMode()} />
         : <Candidate section={section} examId={examId} attemptId={section === "viva" || section === "courses" || section === "papers" ? view[1] : attempt} userId={user.id} name={user.name} />}

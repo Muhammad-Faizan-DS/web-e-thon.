@@ -526,3 +526,25 @@
 :where(.portal-root) .practice-topics li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border)}
 :where(.portal-root) .practice-progress summary{cursor:pointer;font-weight:600}
 :where(.portal-root) .practice-progress[open]{display:grid;gap:8px}
+
+/* Course gradebook. */
+:where(.portal-root) .gradebook-tools{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+:where(.portal-root) .gradebook-tools label{min-width:220px}
+:where(.portal-root) .gradebook-tools p{margin:0 0 8px auto}
+:where(.portal-root) .gradebook-scroll{max-height:70vh;overflow:auto}
+:where(.portal-root) .gradebook table{border-collapse:separate;border-spacing:0;min-width:100%}
+:where(.portal-root) .gradebook th,:where(.portal-root) .gradebook td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+:where(.portal-root) .gradebook thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+:where(.portal-root) .gradebook tbody th,:where(.portal-root) .gradebook tfoot th{position:sticky;left:0;background:var(--surface);font-weight:600}
+:where(.portal-root) .gradebook thead th:first-child{left:0;z-index:2}
+:where(.portal-root) .gradebook tfoot td,:where(.portal-root) .gradebook tfoot th{background:var(--surface-2)}
+:where(.portal-root) .gradebook-sub{display:block;font-size:.78rem;font-weight:400;color:var(--muted-foreground)}
+:where(.portal-root) .gradebook-name{display:block}
+:where(.portal-root) .gradebook-state{font-size:.85rem;color:var(--muted-foreground)}
+:where(.portal-root) .gradebook td[data-state=awaiting_grading] .gradebook-state{color:var(--sun-ink)}
+:where(.portal-root) .gradebook td[data-state=missed] .gradebook-state,:where(.portal-root) .gradebook td[data-state=voided] .gradebook-state{color:var(--danger)}
+:where(.portal-root) .gradebook-total{background:var(--primary-soft)}
+:where(.portal-root) .grades-total{font-size:1.1rem;margin:0 0 8px}
+:where(.portal-root) .grades-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+:where(.portal-root) .gradebook tbody th,:where(.portal-root) .gradebook tfoot th{text-transform:none;letter-spacing:normal;font-size:.95rem;color:var(--foreground)}
+:where(.portal-root) .gradebook thead .gradebook-sub{text-transform:none;letter-spacing:normal}

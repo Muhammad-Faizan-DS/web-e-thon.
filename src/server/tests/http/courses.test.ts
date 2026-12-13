@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDraft, db, expectCode, identities, login, request, serverLogs } from "./helpers";
+import { base, createDraft, db, expectCode, identities, login, request, serverLogs } from "./helpers";
 
 describe("Course hub: course pages and past papers", () => {
   it("keeps pages to their owner, releases papers only after results, and shows answers only when released", async ({ onTestFailed }) => {
@@ -90,5 +90,51 @@ describe("Course hub: course pages and past papers", () => {
     const actions = (await db.query<{ action: string }>("select action from audit_log where actor_id = $1 and action like 'past_paper_%' and entity_id = $2",
       [identities.examiner, draft.examId])).rows.map((row) => row.action);
     expect(actions.sort()).toEqual(["past_paper_released", "past_paper_released", "past_paper_withdrawn"]);
+  });
+});
+
+describe("Course gradebook", () => {
+  it("shows the examiner every mark and the student only their published ones", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(serverLogs()); });
+    const examiner = await login("examiner");
+    const other = await login("examiner2");
+    const member = await login("candidate2");
+    const outsider = await login("candidate");
+    const code = `BOOK ${Date.now().toString(36).toUpperCase()}`;
+    const draft = await createDraft(examiner, { title: "Gradebook quiz", course: code, totalMarks: 4, settings: { integrityMode: "standard" } });
+    expect((await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "written", text: "Explain addition.", topic: "Arithmetic", difficulty: 1, marks: 4, options: [] } })).status).toBe(201);
+    expect((await request(draft.exam + "/publish", { cookie: examiner, method: "POST" })).status).toBe(200);
+    expect((await request(draft.exam + "/enrollments", { cookie: examiner, method: "POST", data: { candidates: [{ candidateId: identities.candidate2 }] } })).status).toBe(200);
+    const created = await request("/api/courses", { cookie: examiner, method: "POST", data: { code, title: "Gradebook course" } });
+    const courseId = created.data.id as string;
+    const book = () => request(`/api/courses/${courseId}/gradebook`, { cookie: examiner });
+    const mine = () => request(`/api/candidate/courses/${courseId}/grades`, { cookie: member });
+
+    expect((await book()).data.rows).toEqual([expect.objectContaining({ candidateId: identities.candidate2, total: { score: 0, max: 0, percent: null, graded: 0 },
+      cells: { [draft.examId]: expect.objectContaining({ state: "not_yet_taken" }) } })]);
+    expectCode(await request(`/api/courses/${courseId}/gradebook`, { cookie: other }), 403, "FORBIDDEN");
+    expectCode(await request(`/api/courses/${courseId}/gradebook`, { cookie: member }), 403, "FORBIDDEN");
+    expectCode(await request(`/api/candidate/courses/${courseId}/grades`, { cookie: outsider }), 404, "COURSE_NOT_FOUND");
+
+    // A graded attempt (3 of 4), results not yet published: the examiner sees the mark, the student does not.
+    await db.query(`insert into attempts (enrollment_id, exam_id, candidate_id, status, started_at, deadline_at, submitted_at, active_session_id, settings, score_cents)
+      select e.id, x.id, $2, 'graded', now() - interval '20 minutes', now() - interval '15 minutes', now() - interval '16 minutes', gen_random_uuid(), x.settings, 300
+      from exams x join enrollments e on e.exam_id = x.id and e.candidate_id = $2 where x.id = $1`,
+    [draft.examId, identities.candidate2]);
+    const graded = await book();
+    expect(graded.data.rows[0]).toMatchObject({ cells: { [draft.examId]: { state: "graded", score: 3, published: false } }, total: { score: 3, max: 4, percent: 75, graded: 1 } });
+    expect(graded.data.exams[0]).toMatchObject({ graded: 1, enrolled: 1, meanPercent: 75, resultsPublished: false });
+    const hidden = await mine();
+    expect(hidden.data).toMatchObject({ exams: [{ id: draft.examId, state: "results_pending", score: null, percent: null }], total: { graded: 0 } });
+    expect(JSON.stringify(hidden.data)).not.toContain('"score":3');
+
+    await db.query("update exams set results_published = true where id = $1", [draft.examId]);
+    expect((await mine()).data).toMatchObject({ exams: [{ state: "graded", score: 3, percent: 75 }], total: { score: 3, max: 4, percent: 75, graded: 1 } });
+
+    const csv = await fetch(`${base}/api/courses/${courseId}/gradebook/csv`, { headers: { cookie: examiner } });
+    expect(csv.status).toBe(200);
+    const text = await csv.text();
+    expect(text.split("\n")[0]).toContain("Gradebook quiz (/4)");
+    expect(text).toMatch(/,3,3,4,75/);
   });
 });

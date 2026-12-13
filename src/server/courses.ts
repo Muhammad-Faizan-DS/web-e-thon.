@@ -31,7 +31,7 @@ function uniqueViolation(error: unknown) {
   const value = error as { code?: string; cause?: { code?: string } } | null;
   return value?.code === "23505" || value?.cause?.code === "23505";
 }
-async function guarded<T>(work: () => Promise<T>): Promise<T> {
+export async function guarded<T>(work: () => Promise<T>): Promise<T> {
   try { return await work(); } catch (error) {
     if (error instanceof ApiError) throw error;
     if (missingTable(error)) fail(503, "COURSES_NOT_MIGRATED", "Course pages need a database update. Ask the admin to run the latest migration.");
@@ -40,14 +40,14 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function ownedCourse(tx: Tx, examinerId: string, courseId: string) {
+export async function ownedCourse(tx: Tx, examinerId: string, courseId: string) {
   const [course] = await tx.select().from(courses).where(eq(courses.id, courseId)).for("update");
   if (!course) fail(404, "COURSE_NOT_FOUND", "This course page does not exist.");
   if (course.ownerId !== examinerId) fail(403, "FORBIDDEN", "This course page belongs to another examiner.");
   return course;
 }
 
-const courseExams = (db: Db, course: Pick<Course, "ownerId" | "code">) => db.select({ id: exams.id, title: exams.title, status: exams.status,
+export const courseExams = (db: Db, course: Pick<Course, "ownerId" | "code">) => db.select({ id: exams.id, title: exams.title, status: exams.status,
   examType: exams.examType, startsAt: exams.startsAt, endsAt: exams.endsAt, resultsPublished: exams.resultsPublished, totalMarks: exams.totalMarks })
   .from(exams).where(and(eq(exams.examinerId, course.ownerId), sql`${examCode} = ${course.code}`)).orderBy(desc(exams.startsAt));
 
@@ -219,7 +219,7 @@ export async function candidateCourses(candidateId: string) {
   }
 }
 
-async function memberCourse(db: Db, candidateId: string, courseId: string) {
+export async function memberCourse(db: Db, candidateId: string, courseId: string) {
   const row = (await memberCourses(db, candidateId)).find((entry) => entry.course.id === courseId);
   if (!row) fail(404, "COURSE_NOT_FOUND", "This course is not one of yours.");
   return row;
