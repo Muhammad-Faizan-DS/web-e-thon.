@@ -24,7 +24,8 @@ import { notify } from "./notifications";
 export const VIVA_TURNS = 2;
 type Source = "live_ai" | "prepared" | "examiner";
 
-function missingTable(error: unknown, codes = ["42P01"]) {
+/** The viva tables (42P01) or migration 0012's incident_id column (42703) are not there yet: the database is behind the code. */
+function missingTable(error: unknown, codes = ["42P01", "42703"]) {
   const value = error as { code?: string; cause?: { code?: string } } | null;
   return codes.includes(value?.code ?? "") || codes.includes(value?.cause?.code ?? "");
 }
@@ -420,7 +421,7 @@ export async function incidentInquiries(db: Db, incidentIds: string[]) {
         turns: turns.filter((turn) => turn.sessionId === session.id).map(({ turn, question, source, answer, askedAt, answeredAt }) => ({ turn, question, source, answer, askedAt, answeredAt })) });
     }
   } catch (error) {
-    if (!missingTable(error, ["42P01", "42703"])) throw error; // before migration 0012 (no incident_id column)
+    if (!missingTable(error)) throw error; // before migration 0012 (no incident_id column)
   }
   return result;
 }
