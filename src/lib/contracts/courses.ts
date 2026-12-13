@@ -12,11 +12,22 @@ export const outcome = z.object({
   id: z.string().trim().regex(/^[A-Za-z0-9-]{1,12}$/, "Use a short id such as CLO1."),
   text: z.string().trim().min(3).max(500),
 }).strict();
+/** Course materials are links (slides, readings, videos), never uploads: only http(s) addresses, shown with rel="noopener". */
+export const materialKind = z.enum(["slides", "reading", "video", "notes", "link"]);
+export const material = z.object({
+  title: z.string().trim().min(2).max(200),
+  url: z.string().trim().max(2_000).refine((value) => {
+    try { const url = new URL(value); return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname); } catch { return false; }
+  }, "Use a full web address starting with https://"),
+  kind: materialKind.default("link"),
+  note: z.string().trim().max(500).default(""),
+}).strict();
 export const week = z.object({
   week: z.number().int().min(1).max(30),
   topic: z.string().trim().min(2).max(200),
   notes: z.string().trim().max(1_000).default(""),
   outcomes: z.array(z.string().trim().max(12)).max(12).default([]),
+  materials: z.array(material).max(15).default([]),
 }).strict();
 
 export const courseInput = z.object({
@@ -31,6 +42,10 @@ export const courseInput = z.object({
   if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", path: ["outcomes"], message: "Use each outcome id once." });
   const weeks = value.weeks.map((item) => item.week);
   if (new Set(weeks).size !== weeks.length) ctx.addIssue({ code: "custom", path: ["weeks"], message: "Use each week number once." });
+  value.weeks.forEach((item, index) => {
+    const links = item.materials.map((material) => material.url);
+    if (new Set(links).size !== links.length) ctx.addIssue({ code: "custom", path: ["weeks", index, "materials"], message: `Week ${item.week} lists the same link twice.` });
+  });
   value.weeks.forEach((item, index) => item.outcomes.forEach((ref) => {
     if (!ids.includes(ref.toUpperCase())) ctx.addIssue({ code: "custom", path: ["weeks", index, "outcomes"], message: `Week ${item.week} refers to ${ref}, which is not an outcome of this course.` });
   }));

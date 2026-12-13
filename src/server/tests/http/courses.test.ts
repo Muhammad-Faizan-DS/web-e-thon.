@@ -31,6 +31,11 @@ describe("Course hub: course pages and past papers", () => {
     expectCode(await request("/api/courses", { cookie: examiner, method: "POST", data: { ...page, code: code.toLowerCase() } }), 409, "COURSE_EXISTS");
     expectCode(await request(`/api/courses/${courseId}`, { cookie: other }), 403, "FORBIDDEN");
     expectCode(await request(`/api/courses/${courseId}`, { cookie: other, method: "PUT", data: page }), 403, "FORBIDDEN");
+    // Materials: links per week, stored with the page; script links are refused.
+    const materials = [{ title: "Week 1 slides", url: "https://example.org/w1.pdf", kind: "slides", note: "Read first." }];
+    expectCode(await request(`/api/courses/${courseId}`, { cookie: examiner, method: "PUT", data: { ...page,
+      weeks: [{ ...page.weeks[0], materials: [{ title: "Bad", url: "javascript:alert(1)" }] }] } }), 400, "VALIDATION_ERROR");
+    expect((await request(`/api/courses/${courseId}`, { cookie: examiner, method: "PUT", data: { ...page, weeks: [{ ...page.weeks[0], materials }] } })).status).toBe(200);
     const view = await request(`/api/courses/${courseId}`, { cookie: examiner });
     expect(view).toMatchObject({ status: 200, data: { students: 1, exams: [expect.objectContaining({ id: draft.examId, paper: null, resultsPublished: false })] } });
 
@@ -58,7 +63,7 @@ describe("Course hub: course pages and past papers", () => {
 
     // Questions only: no answers or criteria reach the candidate (BR-05).
     const course = await request(`/api/candidate/courses/${courseId}`, { cookie: member });
-    expect(course).toMatchObject({ status: 200, data: { course: { outcomes: [{ id: "CLO1" }] }, papers: [expect.objectContaining({ id: paperId, sat: true, includeAnswers: false })] } });
+    expect(course).toMatchObject({ status: 200, data: { course: { outcomes: [{ id: "CLO1" }], weeks: [{ week: 1, materials: [expect.objectContaining({ title: "Week 1 slides", kind: "slides" })] }] }, papers: [expect.objectContaining({ id: paperId, sat: true, includeAnswers: false })] } });
     const paper = await request(`/api/candidate/papers/${paperId}`, { cookie: member });
     expect(paper).toMatchObject({ status: 200, data: { paper: { note: "Good luck.", includeAnswers: false, hasCriteria: false }, questions: [expect.anything(), expect.anything()] } });
     expect(JSON.stringify(paper.data)).not.toMatch(/isCorrect|answerKey|criteria|modelAnswer/);

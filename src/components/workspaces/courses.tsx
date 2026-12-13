@@ -3,14 +3,20 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { BookOpen, FileText, Link2, PlayCircle, Presentation } from "lucide-react";
 import { Feedback, Heading, Status, formatDate } from "./common";
 import { RequestError, request, useAction, useResource } from "./client";
 import { CoursePractice } from "./course-practice";
+import { courseInput } from "@/lib/contracts/courses";
 import { MyGrades } from "./gradebook";
 
 /** Course hub (PRD §24.13): course pages (syllabus, outcomes, weekly plan) and past papers. */
 type Outcome = { id: string; text: string };
-type Week = { week: number; topic: string; notes: string; outcomes: string[] };
+type MaterialKind = "slides" | "reading" | "video" | "notes" | "link";
+type Material = { title: string; url: string; kind: MaterialKind; note: string };
+type Week = { week: number; topic: string; notes: string; outcomes: string[]; materials?: Material[] };
+const KINDS: Array<[MaterialKind, string]> = [["slides", "Slides"], ["reading", "Reading"], ["video", "Video"], ["notes", "Notes"], ["link", "Link"]];
+const kindIcon: Record<MaterialKind, typeof Link2> = { slides: Presentation, reading: BookOpen, video: PlayCircle, notes: FileText, link: Link2 };
 type CourseFields = { code: string; title: string; description: string; term: string; outcomes: Outcome[]; weeks: Week[] };
 type PaperQuestion = {
   number: number; section: string; type: "single" | "multi" | "written"; text: string; marks: number; topic?: string;
@@ -24,8 +30,41 @@ function Crumbs({ root, items }: { root: [string, string]; items: Array<[string,
       {href ? <Link href={href}>{label}</Link> : <span aria-current="page">{label}</span>}</span>)}</nav>;
 }
 
-function Syllabus({ course }: { course: CourseFields }) {
+/** Which materials the student has ticked off, on this device only. */
+function useDoneMaterials(courseId?: string) {
+  const key = courseId ? `fairmark:materials:${courseId}` : null;
+  const [done, setDone] = useState<string[]>(() => {
+    if (!key) return [];
+    try { return JSON.parse(localStorage.getItem(key) ?? "[]") as string[]; } catch { return []; }
+  });
+  const toggle = (id: string, value: boolean) => {
+    const next = value ? [...new Set([...done, id])] : done.filter((item) => item !== id);
+    setDone(next);
+    try { if (key) localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode: not kept */ }
+  };
+  return { done, toggle };
+}
+
+function Materials({ week, items, track }: { week: number; items: Material[]; track?: ReturnType<typeof useDoneMaterials> }) {
+  return <ul className="course-materials" aria-label={`Week ${week} materials`}>{items.map((item) => {
+    const Icon = kindIcon[item.kind] ?? Link2;
+    const id = `${week}|${item.url}`;
+    const done = track?.done.includes(id);
+    return <li key={id} data-done={done ? "true" : undefined}>
+      {track && <input type="checkbox" checked={done} aria-label={`Mark "${item.title}" as done`} onChange={(event) => track.toggle(id, event.target.checked)} />}
+      <span className="course-material-icon" data-kind={item.kind}><Icon aria-hidden="true" size={15} /></span>
+      <span><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}<span className="sr-only"> (opens in a new tab)</span></a>
+        <span className="course-material-meta">{KINDS.find(([kind]) => kind === item.kind)?.[1]} · {(() => { try { return new URL(item.url).hostname.replace(/^www\./, ""); } catch { return ""; } })()}</span>
+        {item.note && <span className="muted course-material-note">{item.note}</span>}</span>
+    </li>;
+  })}</ul>;
+}
+
+function Syllabus({ course, trackId }: { course: CourseFields; trackId?: string }) {
   const weeks = [...course.weeks].sort((a, b) => a.week - b.week);
+  const track = useDoneMaterials(trackId);
+  const all = weeks.flatMap((item) => (item.materials ?? []).map((material) => `${item.week}|${material.url}`));
+  const doneCount = all.filter((id) => track.done.includes(id)).length;
   return <div className="stack">
     {course.description && <section className="panel"><h2>About this course</h2><p className="course-description">{course.description}</p></section>}
     <section className="panel" aria-labelledby="clo-heading"><h2 id="clo-heading">Course learning outcomes</h2>
@@ -33,10 +72,12 @@ function Syllabus({ course }: { course: CourseFields }) {
         <span className="course-clo">{item.id}</span><span>{item.text}</span></li>)}</ul> : <p className="empty">No learning outcomes listed yet.</p>}
     </section>
     <section className="panel" aria-labelledby="weeks-heading"><h2 id="weeks-heading">Weekly plan</h2>
+      {trackId && all.length > 0 && <p className="muted course-materials-progress" aria-live="polite">{doneCount} of {all.length} material{all.length === 1 ? "" : "s"} done (kept on this device)</p>}
       {weeks.length ? <ol className="course-weeks">{weeks.map((item) => <li key={item.week}>
         <span className="course-week-no">Week {item.week}</span>
         <div><strong>{item.topic}</strong>{item.notes && <p className="muted">{item.notes}</p>}
-          {item.outcomes.length > 0 && <p className="course-week-clos">{item.outcomes.map((id) => <span key={id} className="course-clo">{id}</span>)}</p>}</div>
+          {item.outcomes.length > 0 && <p className="course-week-clos">{item.outcomes.map((id) => <span key={id} className="course-clo">{id}</span>)}</p>}
+          {(item.materials?.length ?? 0) > 0 && <Materials week={item.week} items={item.materials!} track={trackId ? track : undefined} />}</div>
       </li>)}</ol> : <p className="empty">No weekly plan yet.</p>}
     </section>
   </div>;
@@ -106,8 +147,16 @@ export function CourseEditor({ courseId, initial, onSaved }: { courseId?: string
     event.preventDefault();
     // Only the editable fields: the page record from the server also carries its id, owner and timestamps.
     const payload = { code: form.code, title: form.title, description: form.description, term: form.term, outcomes: form.outcomes.filter((item) => item.id.trim() || item.text.trim()),
-      weeks: form.weeks.filter((item) => item.topic.trim()).map((item) => ({ ...item, outcomes: item.outcomes.filter((id) => ids.includes(id)) })) };
+      weeks: form.weeks.filter((item) => item.topic.trim()).map((item) => ({ week: item.week, topic: item.topic, notes: item.notes,
+        outcomes: item.outcomes.filter((id) => ids.includes(id)),
+        materials: (item.materials ?? []).filter((material) => material.title.trim() || material.url.trim()) })) };
     void job.run(async () => {
+      // Same contract as the server, so the examiner sees the exact problem (e.g. a link listed twice) rather than a generic error.
+      const checked = courseInput.safeParse(payload);
+      if (!checked.success) {
+        const issue = checked.error.issues[0];
+        throw new Error(issue.path[0] === "code" ? "Use letters, digits, spaces, dots, dashes or slashes in the course code." : issue.message);
+      }
       const saved = (await request<{ id: string }>(courseId ? `/api/courses/${courseId}` : "/api/courses", courseId ? "PUT" : "POST", payload)).data;
       if (onSaved) await onSaved(); else router.push(`/examiner/courses/${saved.id}`);
     }, "Course page saved.");
@@ -146,13 +195,31 @@ export function CourseEditor({ courseId, initial, onSaved }: { courseId?: string
         {ids.length > 0 && <div className="course-checks" role="group" aria-label={`Outcomes covered in week ${item.week}`}>{ids.map((id) => <label key={id} className="check">
           <input type="checkbox" checked={item.outcomes.includes(id)} onChange={(event) => set("weeks", form.weeks.map((row, at) => at !== index ? row
             : { ...row, outcomes: event.target.checked ? [...row.outcomes, id] : row.outcomes.filter((value) => value !== id) }))} />{id}</label>)}</div>}
+        <MaterialsEditor week={item.week} items={item.materials ?? []}
+          onChange={(materials) => set("weeks", form.weeks.map((row, at) => at === index ? { ...row, materials } : row))} />
       </fieldset>)}
       <button type="button" disabled={form.weeks.length >= 30} onClick={() => set("weeks", [...form.weeks,
-        { week: Math.min(30, Math.max(0, ...form.weeks.map((row) => row.week)) + 1), topic: "", notes: "", outcomes: [] }])}>Add week</button>
+        { week: Math.min(30, Math.max(0, ...form.weeks.map((row) => row.week)) + 1), topic: "", notes: "", outcomes: [], materials: [] }])}>Add week</button>
     </section>
     <Feedback error={job.error} note={job.note} />
     <div className="actions"><button className="primary" disabled={job.busy}>{job.busy ? "Saving…" : courseId ? "Save changes" : "Create course page"}</button></div>
   </form>;
+}
+
+function MaterialsEditor({ week, items, onChange }: { week: number; items: Material[]; onChange: (items: Material[]) => void }) {
+  const update = (index: number, patch: Partial<Material>) => onChange(items.map((item, at) => at === index ? { ...item, ...patch } : item));
+  return <div className="course-materials-edit">
+    {items.length > 0 && <p className="grading-label">Materials</p>}
+    {items.map((item, index) => <div className="course-material-row" key={index} role="group" aria-label={`Week ${week} material ${index + 1}`}>
+      <label className="course-kind-field">Type<select value={item.kind} onChange={(event) => update(index, { kind: event.target.value as MaterialKind })}>
+        {KINDS.map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}</select></label>
+      <label className="course-grow">Title<input maxLength={200} value={item.title} onChange={(event) => update(index, { title: event.target.value })} placeholder="Lecture 3 slides" /></label>
+      <label className="course-grow">Link<input type="url" maxLength={2000} value={item.url} pattern="https?://.+" title="A full web address starting with https://" required={Boolean(item.title.trim())} onChange={(event) => update(index, { url: event.target.value })} placeholder="https://" /></label>
+      <label className="course-grow">Note (optional)<input maxLength={500} value={item.note} onChange={(event) => update(index, { note: event.target.value })} placeholder="Read pages 10–24" /></label>
+      <button type="button" className="ghost" aria-label={`Remove material ${item.title || index + 1}`} onClick={() => onChange(items.filter((_, at) => at !== index))}>Remove</button>
+    </div>)}
+    <button type="button" className="ghost" disabled={items.length >= 15} onClick={() => onChange([...items, { title: "", url: "", kind: "slides", note: "" }])}>Add material</button>
+  </div>;
 }
 
 export function NewCourse({ code }: { code?: string }) {
@@ -274,7 +341,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
       </section>
       {courseId && <CoursePractice courseId={courseId} paperId={practicePaper} />}
       {courseId && <MyGrades courseId={courseId} />}
-      <Syllabus course={data.course} />
+      <Syllabus course={data.course} trackId={data.course.id} />
       <section className="panel" aria-labelledby="my-exams-heading"><h2 id="my-exams-heading">Your exams in this course</h2>
         {data.exams.length === 0 ? <p className="empty">No exams yet.</p> : <ul className="course-papers">{data.exams.map((exam) => <li key={exam.id}>
           <Link href={`/candidate/exams/${exam.id}`}><strong>{exam.title}</strong></Link>

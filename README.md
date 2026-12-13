@@ -91,7 +91,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Live monitor with command panel, announcements and read receipts
 - Grading, regrading, item analytics and collusion hints
 - Grading copilot: marking criteria per written question, and AI marking suggestions with quoted evidence that you edit and approve (opt-in per exam, names removed first; a demo replay works without a key), with an agreement dashboard in Analytics (approved unchanged vs edited, average difference, referrals)
-- Course hub: a page per course with its syllabus, learning outcomes and weekly plan, and past papers released after results are published (answers and marking criteria only when the examiner includes them), and self-paced practice from the papers released with answers, and a course gradebook (examiner: every student and exam, CSV; student: their own published marks)
+- Course hub: a page per course with its syllabus, learning outcomes and weekly plan with linked materials, and past papers released after results are published (answers and marking criteria only when the examiner includes them), and self-paced practice from the papers released with answers, and a course gradebook (examiner: every student and exam, CSV; student: their own published marks)
 - Typed viva: after submitting, candidates answer one or two short follow-up questions about their own written answer; you read the transcript beside the answer and keep a viva note apart from the mark (opt-in per exam; prepared questions work without a key)
 - Exam Studio: upload a lecture, get page-cited drafts with marking criteria, a checker and a separate AI critic, a coverage gap, then edit and approve each into the exam (a sample lecture replays without a key)
 

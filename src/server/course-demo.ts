@@ -17,9 +17,11 @@ const PAGES = [{
     { id: "CLO3", text: "Check an answer by estimating or by a second method." },
   ],
   weeks: [
-    { week: 1, topic: "Numbers and operations", notes: "Order of operations; mental arithmetic.", outcomes: ["CLO1"] },
+    { week: 1, topic: "Numbers and operations", notes: "Order of operations; mental arithmetic.", outcomes: ["CLO1"],
+      materials: [{ title: "Order of operations", url: "https://en.wikipedia.org/wiki/Order_of_operations", kind: "reading" as const, note: "Read before the first lab." }] },
     { week: 2, topic: "Fractions and percentages", notes: "Quiz 1 at the end of the week.", outcomes: ["CLO1"] },
-    { week: 3, topic: "Linear equations", notes: "Worked examples in the lab.", outcomes: ["CLO2"] },
+    { week: 3, topic: "Linear equations", notes: "Worked examples in the lab.", outcomes: ["CLO2"],
+      materials: [{ title: "Linear equation", url: "https://en.wikipedia.org/wiki/Linear_equation", kind: "reading" as const, note: "Sections 1 and 2." }] },
     { week: 4, topic: "Checking your work", notes: "Estimation and inverse operations.", outcomes: ["CLO3"] },
     { week: 5, topic: "Midterm review", notes: "Past papers below are a good place to start.", outcomes: ["CLO1", "CLO2", "CLO3"] },
   ],
@@ -34,7 +36,11 @@ const PAGES = [{
   weeks: [
     { week: 1, topic: "Data and its problems", notes: "Missing values, outliers, leakage.", outcomes: ["CLO1"] },
     { week: 2, topic: "Classifiers", notes: "Logistic regression and decision trees.", outcomes: ["CLO2"] },
-    { week: 3, topic: "Evaluating classifiers", notes: "Lecture 3 slides; confusion matrix exercise.", outcomes: ["CLO3"] },
+    { week: 3, topic: "Evaluating classifiers", notes: "Lecture 3 slides; confusion matrix exercise.", outcomes: ["CLO3"],
+      materials: [
+        { title: "Confusion matrix", url: "https://en.wikipedia.org/wiki/Confusion_matrix", kind: "reading" as const, note: "" },
+        { title: "Precision and recall", url: "https://en.wikipedia.org/wiki/Precision_and_recall", kind: "reading" as const, note: "Focus on when each one matters." },
+      ] },
   ],
 }];
 

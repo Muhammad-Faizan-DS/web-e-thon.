@@ -445,7 +445,9 @@ export const studioDrafts = pgTable("studio_drafts", {
  * published, with answers and marking criteria only when chosen.
  */
 export type CourseOutcome = { id: string; text: string };
-export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[] };
+export type CourseMaterial = { title: string; url: string; kind: "slides" | "reading" | "video" | "notes" | "link"; note: string };
+/** `materials` is optional: pages saved before course materials existed have none (no migration; jsonb). */
+export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[]; materials?: CourseMaterial[] };
 export const courses = pgTable("courses", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: uuid("owner_id").notNull().references(() => users.id),

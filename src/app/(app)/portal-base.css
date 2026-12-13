@@ -548,3 +548,23 @@
 :where(.portal-root) .grades-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 :where(.portal-root) .gradebook tbody th,:where(.portal-root) .gradebook tfoot th{text-transform:none;letter-spacing:normal;font-size:.95rem;color:var(--foreground)}
 :where(.portal-root) .gradebook thead .gradebook-sub{text-transform:none;letter-spacing:normal}
+
+/* Course materials: links per week. */
+:where(.portal-root) .course-materials{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+:where(.portal-root) .course-materials li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--surface-2)}
+:where(.portal-root) .course-materials li>span:last-child{display:grid;gap:2px}
+:where(.portal-root) .course-materials input{width:18px;height:18px;margin-top:2px;accent-color:var(--accent);flex:none}
+:where(.portal-root) .course-materials li[data-done=true] a{text-decoration:line-through;color:var(--muted-foreground)}
+:where(.portal-root) .course-material-icon{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;flex:none;background:var(--sky-soft);color:var(--sky-ink)}
+:where(.portal-root) .course-material-icon[data-kind=slides]{background:var(--lilac-soft);color:var(--lilac-ink)}
+:where(.portal-root) .course-material-icon[data-kind=video]{background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .course-material-icon[data-kind=notes]{background:var(--primary-soft);color:var(--accent-dark)}
+:where(.portal-root) .course-materials a{font-weight:600}
+:where(.portal-root) .course-material-meta{font-size:.78rem;color:var(--muted-foreground)}
+:where(.portal-root) .course-material-note{font-size:.85rem}
+:where(.portal-root) .course-materials-progress{margin:0 0 8px}
+:where(.portal-root) .course-materials-edit{display:grid;gap:8px;margin-top:10px}
+:where(.portal-root) .course-materials-edit .grading-label{margin:0}
+:where(.portal-root) .course-material-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:8px;border-radius:10px;background:var(--surface-2)}
+:where(.portal-root) .course-kind-field{width:120px;flex:none}
+:where(.portal-root) .course-materials-edit>button{justify-self:start}

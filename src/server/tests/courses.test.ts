@@ -47,3 +47,22 @@ describe("Course gradebook rules", () => {
     expect(totalOf(exams, {})).toEqual({ score: 0, max: 0, percent: null, graded: 0 });
   });
 });
+
+describe("Course materials", () => {
+  const withMaterial = (url: string) => courseInput.safeParse({ code: "CS-2", title: "Computing", weeks: [{ week: 1, topic: "Intro", materials: [{ title: "Slides", url }] }] });
+  it("accepts web links and defaults the type to a plain link", () => {
+    const parsed = withMaterial("https://example.org/slides.pdf");
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.weeks[0].materials[0]).toEqual({ title: "Slides", url: "https://example.org/slides.pdf", kind: "link", note: "" });
+    expect(courseInput.parse({ code: "CS-2", title: "Computing", weeks: [{ week: 1, topic: "Intro" }] }).weeks[0].materials).toEqual([]);
+  });
+  it("refuses the same link twice in one week", () => {
+    expect(courseInput.safeParse({ code: "CS-2", title: "Computing", weeks: [{ week: 1, topic: "Intro",
+      materials: [{ title: "Slides", url: "https://example.org/a" }, { title: "Again", url: "https://example.org/a" }] }] }).success).toBe(false);
+  });
+  it("refuses script, data and relative links", () => {
+    for (const url of ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,<b>x</b>", "/samples/a.pdf", "ftp://example.org/a", "https://"]) {
+      expect(withMaterial(url).success, url).toBe(false);
+    }
+  });
+});
