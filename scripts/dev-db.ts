@@ -7,7 +7,7 @@
  *   pnpm db:dev --port 54330            another port (default 54329; --host defaults to 127.0.0.1)
  *
  * It applies `keepBatchesTogether` (src/server/dev/pglite-queue.ts), without which parallel queries from different
- * connections can silently get each other's rows.
+ * connections can silently get each other's rows, and a failed query can leave its connection unusable.
  */
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";

@@ -13,10 +13,47 @@ import type { PGLiteSocketServer } from "@electric-sql/pglite-socket";
  *
  * `keepBatchesTogether` replaces the queue's scheduler so a client that is part-way through a batch keeps the session
  * until its Sync, as well as for its whole transaction. Call it right after constructing the server.
+ *
+ * It also fixes a PGlite protocol bug. When a message in a batch fails, Postgres skips the rest of the batch and sends
+ * a single ReadyForQuery, in reply to the Sync. PGlite (0.4) sends one straight after the ErrorResponse as well (on
+ * the failing Parse, Bind or Execute) and then the Sync's own. node-postgres takes the first one as the end of the
+ * query and sends the client's next query; the second then ends that query early with no rows, and the query's real
+ * replies arrive with nothing to receive them: "Received unexpected commandComplete message from backend", and the
+ * client is unusable. So a ReadyForQuery sent in reply to a message in the middle of a batch is dropped.
  */
 
 /** Frontend messages that continue an extended-query batch: Parse, Bind, Describe, Execute, Close, Flush. */
 const continuesBatch = new Set(["P", "B", "D", "E", "C", "H"].map((type) => type.charCodeAt(0)));
+const readyForQuery = "Z".charCodeAt(0);
+
+/**
+ * Passes a backend reply stream through to `send`, minus its ReadyForQuery messages. Backend messages are a type byte
+ * and an int32 length (that counts itself), and a chunk can end part-way through one, so a partial message is held
+ * until the rest arrives.
+ */
+export function withoutReadyForQuery(send: (data: Uint8Array) => void) {
+  let pending = new Uint8Array(0);
+  return (chunk: Uint8Array) => {
+    const data = pending.length === 0 ? chunk : concat(pending, chunk);
+    const kept: Uint8Array[] = [];
+    let offset = 0;
+    while (data.length - offset >= 5) {
+      const end = offset + 1 + new DataView(data.buffer, data.byteOffset + offset + 1, 4).getInt32(0);
+      if (end > data.length) break;
+      if (data[offset] !== readyForQuery) kept.push(data.subarray(offset, end));
+      offset = end;
+    }
+    pending = data.slice(offset);
+    if (kept.length > 0) send(kept.length === 1 ? kept[0] : concat(...kept));
+  };
+}
+
+function concat(...parts: Uint8Array[]) {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) { out.set(part, offset); offset += part.length; }
+  return out;
+}
 
 type Queued = { handlerId: number; message: Uint8Array; onData: (data: Uint8Array) => void;
   resolve: (bytes: number) => void; reject: (error: unknown) => void };
@@ -51,10 +88,11 @@ export function keepBatchesTogether(server: PGLiteSocketServer) {
         if (index === -1) break;
         const [item] = this.queue.splice(index, 1);
         let bytes = 0;
+        const send = (data: Uint8Array) => { bytes += data.length; item.onData(data); };
+        // Mid-batch, Postgres never sends ReadyForQuery: only the Sync that ends the batch gets one (see above).
+        const onRawData = continuesBatch.has(item.message[0]) ? withoutReadyForQuery(send) : send;
         try {
-          await this.db.runExclusive(() => this.db.execProtocolRawStream(item.message, {
-            onRawData: (data) => { bytes += data.length; item.onData(data); },
-          }));
+          await this.db.runExclusive(() => this.db.execProtocolRawStream(item.message, { onRawData }));
         } catch (error) {
           // The socket handler closes this connection, which releases its hold (see clearQueueForHandler below).
           item.reject(error);
