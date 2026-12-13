@@ -122,20 +122,35 @@ describe("AI question generator", () => {
     it("rewrites only the wrong answers of lopsided questions and keeps the right answer", async () => {
       const drafts = lopsided();
       expect(drafts.map(({ question }) => rightIsLongest(question))).toEqual([true, false]);
-      let sent: { items: Array<{ id: number; correct: string; target: string }> } | undefined;
+      let sent: { items: Array<{ id: number; correct: string; writeWrongAnswersWithCharacters: number[] }> } | undefined;
       const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
         sent = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
         return content({ fixes: [{ id: 1, wrong: ["ATP synthase, which attaches phosphate to ADP in the stroma", "Amylase, which breaks starch into glucose in the stroma", "Lipase, which splits fats into glycerol"] }] });
       }) as typeof fetch;
       const result = await rebalance(drafts, "key", fetcher);
       expect(sent?.items.map((item) => item.id)).toEqual([1]);
-      expect(sent?.items[0].target).toMatch(/^47 to 67 characters, and at least two of them longer than 52 characters$/);
+      expect(sent?.items[0].writeWrongAnswersWithCharacters).toEqual([64, 58, 48]);
       expect(result.rebalanced).toBe(1);
       const fixed = result.drafts[0].question;
       expect(rightIsLongest(fixed)).toBe(false);
       expect(fixed.options.filter((option) => option.isCorrect)).toEqual([expect.objectContaining({ text: "RuBisCO, which attaches CO2 to ribulose bisphosphate" })]);
       expect(fixed.options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
       expect(result.drafts[1]).toBe(drafts[1]);
+    });
+
+    it("tries a second round, saying how short the first fell, and keeps the original if both fail", async () => {
+      const drafts = lopsided();
+      const asked: Array<{ previousAttemptWasTooShort?: number[] }> = [];
+      const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+        asked.push(JSON.parse(JSON.parse(String(init?.body)).messages[1].content).items[0]);
+        return asked.length === 1
+          ? content({ fixes: [{ id: 1, wrong: ["ATP synthase", "Amylase", "Lipase enzyme"] }] })
+          : content({ fixes: [{ id: 1, wrong: ["ATP synthase, which attaches phosphate to ADP in the stroma", "Amylase, which breaks starch into glucose in the stroma", "Lipase, which splits fats"] }] });
+      }) as typeof fetch;
+      const result = await rebalance(drafts, "key", fetcher);
+      expect(asked).toHaveLength(2);
+      expect(asked[1].previousAttemptWasTooShort).toEqual([12, 7, 13]);
+      expect(result.rebalanced).toBe(1);
     });
 
     it("keeps the original when the rewrite still gives the answer away, repeats it, or the call fails", async () => {
