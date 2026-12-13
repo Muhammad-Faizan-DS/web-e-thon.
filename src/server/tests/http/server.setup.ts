@@ -11,6 +11,7 @@ import { hash } from "bcryptjs";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { TestProject } from "vitest/node";
 import { connectDatabase } from "../../database";
+import { keepBatchesTogether } from "../../dev/pglite-queue";
 import { users } from "../../../../db/schema";
 
 /** What every HTTP test file receives (read with `inject`). */
@@ -43,6 +44,7 @@ export default async function setup(project: TestProject) {
 
   const engine = await PGlite.create();
   const socket = new PGLiteSocketServer({ db: engine, port: 0, host: "127.0.0.1", maxConnections: 10 });
+  keepBatchesTogether(socket);
   await socket.start();
   const databaseUrl = `postgresql://test:test@${socket.getServerConn()}/postgres`;
   const { db, pool } = connectDatabase(databaseUrl);

@@ -4,7 +4,7 @@ import type { cameraExceptionInput, incidentReview, liveLimitInput, announcement
 import type { z } from "zod";
 import { audit } from "./admin";
 import type { Actor } from "./auth";
-import { database, inOrder, type Tx } from "./database";
+import { database, type Tx } from "./database";
 
 /** A candidate counts as online when the server heard a heartbeat (sent every 15 s) within this window. */
 const onlineWindowMs = 45_000;
@@ -21,7 +21,7 @@ export async function monitor(actor: Actor, examId: string) {
   await db.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
     .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), expiredBy(new Date())));
   const relevant = and(eq(attempts.examId, examId), eq(attempts.isSandbox, false));
-  const [roster, live, flags, logs, alerts, news, reads] = await inOrder([
+  const [roster, live, flags, logs, alerts, news, reads] = await Promise.all([
     db.select({ enrollmentId: enrollments.id, candidateId: users.id, name: users.name, email: users.email, isExternal: users.isExternal,
       enrollmentStatus: enrollments.status, openLimitOverride: enrollments.openLimitOverride })
       .from(enrollments).innerJoin(users, eq(users.id, enrollments.candidateId)).where(eq(enrollments.examId, examId)).orderBy(asc(users.name)),
