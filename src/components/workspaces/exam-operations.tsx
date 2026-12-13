@@ -5,6 +5,7 @@ import { request, useAction, useResource } from "./client";
 import type { ExamDetail } from "./exam-builder";
 import { CopilotBox, CopilotSwitch, type Copilot } from "./grading-copilot";
 import { VivaSwitch, VivaTranscript, type ExamVivas } from "./viva";
+import { CoachSwitch, type ExamCoach } from "./coach";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -21,6 +22,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
   const grade = useResource<Grading>(api + "/grading");
   const copilot = useResource<Copilot>(api + "/copilot");
   const vivas = useResource<ExamVivas>(api + "/viva");
+  const coach = useResource<ExamCoach>(api + "/coach");
   const job = useAction(async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); });
   const afterCopilot = async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); };
   const data = grade.data;
@@ -32,6 +34,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
       <p>{data.blockers.ungraded} written to grade · {data.blockers.unreviewed} incidents to review · {data.blockers.inProgress} active · {data.blockers.pendingRequests} requests pending</p>
       <CopilotSwitch examId={exam.id} copilot={copilot.data} reload={copilot.reload} />
       <VivaSwitch examId={exam.id} vivas={vivas.data} reload={vivas.reload} />
+      <CoachSwitch examId={exam.id} coach={coach.data} reload={coach.reload} />
       {!data.attempts.length && <p className="empty">No candidate submissions yet.</p>}
       {data.attempts.map((attempt) => <details key={attempt.id}><summary>{attempt.candidate} · {attempt.score === null ? "Grading pending" : `${attempt.score} / ${exam.totalMarks}`}</summary>
         {attempt.questions.map((item) => <article className="panel" key={item.qid}>

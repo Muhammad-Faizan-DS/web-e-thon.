@@ -438,3 +438,48 @@ export const studioDrafts = pgTable("studio_drafts", {
   decidedBy: uuid("decided_by").references(() => users.id),
   decidedAt: time("decided_at"),
 }, (t) => [index("studio_drafts_source_idx").on(t.sourceId, t.createdAt)]);
+
+/**
+ * Learning coach (PRD §24.12): after results are published, a candidate can ask why they lost marks on a question (or one
+ * of its marking criteria) and practise the idea on fresh questions. Everything here is learning support kept apart from
+ * the assessment: it never changes a mark, and practice questions never come from the exam's own questions.
+ */
+export const coachSettings = pgTable("coach_settings", {
+  examId: uuid("exam_id").primaryKey().references(() => exams.id),
+  enabled: boolean("enabled").notNull().default(false),
+  updatedBy: uuid("updated_by").notNull().references(() => users.id),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+/** What the coach showed in "Explain this mark": stored before it is shown, so a refresh shows the same explanation. */
+export type CoachStep = { kind: "marks" | "feedback" | "source" | "explanation"; label: string };
+export const coachExplanations = pgTable("coach_explanations", {
+  attemptId: uuid("attempt_id").notNull(),
+  questionId: uuid("question_id").notNull(),
+  /** The rubric criterion explained, or "" for the whole question. */
+  criterionKey: text("criterion_key").notNull().default(""),
+  text: text("text").notNull(),
+  keyIdea: text("key_idea").notNull().default(""),
+  steps: jsonb("steps").$type<CoachStep[]>().notNull(),
+  source: text("source").$type<"live_ai" | "demo_replay" | "marked_result">().notNull(),
+  model: text("model"),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.attemptId, t.questionId, t.criterionKey] }),
+  foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
+
+/** One practice question: the right option and the per-option explanations stay on the server until the candidate answers. */
+export type CoachOption = { id: string; text: string; isCorrect: boolean; why: string };
+export const coachPractice = pgTable("coach_practice", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  attemptId: uuid("attempt_id").notNull(),
+  questionId: uuid("question_id").notNull(),
+  criterionKey: text("criterion_key").notNull().default(""),
+  question: text("question").notNull(),
+  options: jsonb("options").$type<CoachOption[]>().notNull(),
+  source: text("source").$type<"live_ai" | "demo_replay">().notNull(),
+  model: text("model"),
+  createdAt: time("created_at").notNull().defaultNow(),
+  choice: text("choice"),
+  answeredAt: time("answered_at"),
+}, (t) => [index("coach_practice_question_idx").on(t.attemptId, t.questionId, t.createdAt),
+  foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);

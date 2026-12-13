@@ -13,13 +13,14 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 import {
   activationKeys, announcementReads, announcements, answers, attemptQuestions, attempts, disputes, enrollments, examQuestions, examSections, exams,
-  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns, studioDrafts, studioSources,
+  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns, studioDrafts, studioSources, coachExplanations, coachPractice, coachSettings,
 } from "../../db/schema";
 import { settings, type BlueprintCell, type ExamSettings, type ExamType } from "@/lib/contracts/core";
 import { audit } from "./admin";
 import { database } from "./database";
 import { copilotTablesReady, seedCopilotDemo } from "./copilot-demo";
 import { seedStudioDemo } from "./studio-demo";
+import { seedCoachDemo } from "./coach-demo";
 import { fail } from "./errors";
 import { activationKeyFor, displayKey, hashKey } from "./paper";
 
@@ -200,6 +201,11 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
       const exam = await seedStudioDemo(tx, examiner.id);
       created.push({ examId: exam.id, title: exam.title, key: null, test: "Empty draft exam: open Exam Studio, use the sample lecture and approve the drafts you check." });
     }
+    // The learning coach demo needs the coach's tables (migration 0011); without them it is skipped.
+    if (!cameraOnly && await copilotTablesReady(tx, "coach_settings")) {
+      const exam = await seedCoachDemo(tx, examiner.id, [candidate.id]);
+      created.push({ examId: exam.id, title: exam.title, key: null, test: "Published result with lost marks: as the candidate open My results and press Explain this mark, then Try another question." });
+    }
     if (actorId) await audit(tx, actorId, "test_exams_created", "user", candidate.id, { after: { exams: created.length, cameraOnly } });
     return created;
   });
@@ -222,6 +228,7 @@ export function deleteTestExams(actorId: string) {
     const copilot = await copilotTablesReady(tx);
     const viva = await copilotTablesReady(tx, "viva_sessions");
     const studio = await copilotTablesReady(tx, "studio_drafts");
+    const coach = await copilotTablesReady(tx, "coach_settings");
     if (attemptIds.length) {
       const eventIds = (await tx.select({ id: integrityEvents.id }).from(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds))).map(({ id }) => id);
       if (eventIds.length) await tx.delete(snapshots).where(inArray(snapshots.eventId, eventIds));
@@ -232,6 +239,10 @@ export function deleteTestExams(actorId: string) {
         const sessionIds = (await tx.select({ id: vivaSessions.id }).from(vivaSessions).where(inArray(vivaSessions.attemptId, attemptIds))).map(({ id }) => id);
         if (sessionIds.length) await tx.delete(vivaTurns).where(inArray(vivaTurns.sessionId, sessionIds));
         await tx.delete(vivaSessions).where(inArray(vivaSessions.attemptId, attemptIds));
+      }
+      if (coach) {
+        await tx.delete(coachPractice).where(inArray(coachPractice.attemptId, attemptIds));
+        await tx.delete(coachExplanations).where(inArray(coachExplanations.attemptId, attemptIds));
       }
       await tx.delete(attemptQuestions).where(inArray(attemptQuestions.attemptId, attemptIds));
       await tx.delete(attempts).where(inArray(attempts.id, attemptIds));
@@ -244,6 +255,7 @@ export function deleteTestExams(actorId: string) {
     if (enrollmentIds.length) await tx.delete(activationKeys).where(inArray(activationKeys.enrollmentId, enrollmentIds));
     await tx.delete(enrollments).where(inArray(enrollments.examId, examIds));
     if (viva) await tx.delete(vivaSettings).where(inArray(vivaSettings.examId, examIds));
+    if (coach) await tx.delete(coachSettings).where(inArray(coachSettings.examId, examIds));
     if (studio) {
       await tx.delete(studioDrafts).where(inArray(studioDrafts.examId, examIds));
       await tx.delete(studioSources).where(inArray(studioSources.examId, examIds));

@@ -9,6 +9,7 @@ import { request, useAction, useResource } from "./client";
 import { AttemptWorkspace } from "./workspace";
 import { DisputesPanel } from "./disputes";
 import { VivaPanel } from "./viva";
+import { CoachPanel } from "./coach";
 import { CameraGate, stopCamera } from "./camera";
 import { isDesktop } from "./device";
 import { ResultMood } from "@/components/fun/result-mood";
@@ -19,12 +20,12 @@ type CandidateExam = { id: string; title: string; instructions: string; startsAt
   keyRequired?: boolean; examType?: string; integrityMode?: string };
 type ExamBuckets = { available: CandidateExam[]; upcoming: CandidateExam[]; completed: CandidateExam[] };
 type Result = { id: string; title: string; score: number; totalMarks: number; percentage: number | null; submittedAt: string;
-  verifyCode: string; verifyUrl: string; qrDataUrl: string; questions: Array<{
+  verifyCode: string; verifyUrl: string; qrDataUrl: string; coach?: boolean; questions: Array<{
   position: number; text: string; marks: number; awarded: number | null; feedback: string | null; regradedAt: string | null;
 }> };
 
 export function Candidate({ section, examId, attemptId, userId, name }: { section?: string; examId?: string; attemptId?: string; userId: string; name: string }) {
-  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva";
+  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva" && section !== "coach";
   const exams = useResource<ExamBuckets>(relevant ? "/api/candidate/exams" : null, relevant ? 15_000 : undefined);
   const data = exams.data;
   const exam = data && [...data.available, ...data.upcoming, ...data.completed].find((item) => item.id === examId);
@@ -33,7 +34,7 @@ export function Candidate({ section, examId, attemptId, userId, name }: { sectio
     back="/candidate" allowPaste={exam.allowPaste} cameraRequired={exam.cameraCheck} title={exam.title} />;
 
   return <>
-    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "disputes" ? <DisputesPanel role="candidate" /> : section === "results" ? <Results /> : section === "settings" ? <Preferences /> :
+    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "coach" ? <CoachPanel attemptId={attemptId} /> : section === "disputes" ? <DisputesPanel role="candidate" /> : section === "results" ? <Results /> : section === "settings" ? <Preferences /> :
       <><Feedback error={exams.error} pending={exams.pending} />
         {exam ? <ExamEntry exam={exam} path={path} userId={userId} available={Boolean(data?.available.some((item) => item.id === exam.id))} /> :
           data && (examId ? <Heading title="Exam unavailable" note="Open an exam from your candidate dashboard." /> : <ExamDashboard exams={data} />)}</>}
@@ -112,8 +113,12 @@ function Results() {
           <a className="button primary" href={"/api/reports/" + result.id + "/pdf"}>Download PDF</a></div></div>
         <DataTable headers={["#", "Question", "Marks", "Feedback"]} rows={result.questions.map((item) => [
           item.position, <span key="text" className="clamp">{item.text}</span>, item.awarded === null ? `— / ${item.marks}` : `${item.awarded} / ${item.marks}`,
-          <div key="feedback">{item.feedback ?? "—"}{item.regradedAt && <small>Regraded {formatDate(item.regradedAt)}</small>}</div>,
-        ])} /></section>)}</div>
+          <div key="feedback">{item.feedback ?? "—"}{item.regradedAt && <small>Regraded {formatDate(item.regradedAt)}</small>}
+            {result.coach && item.awarded !== null && item.awarded < item.marks
+              && <Link className="coach-link" href={`/candidate/coach/${result.id}#q${item.position}`}>Explain this mark</Link>}</div>,
+        ])} />
+        {result.coach && <p className="muted coach-note">Lost marks somewhere? <Link href={`/candidate/coach/${result.id}`}>Open the learning coach</Link> to see why and practise with a fresh question.</p>}
+      </section>)}</div>
   </>;
 }
 

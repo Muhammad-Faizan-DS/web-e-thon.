@@ -78,6 +78,13 @@
       "when": 1797177322769,
       "tag": "0010_exam_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797178380397,
+      "tag": "0011_learning_coach",
+      "breakpoints": true
     }
   ]
 }
