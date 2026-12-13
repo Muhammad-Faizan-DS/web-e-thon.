@@ -122,9 +122,19 @@ describe("AI question generator", () => {
         ["Lipase", "Amylase", "ATP synthase in the thylakoid membrane", "Pepsin", "Catalase in the peroxisome"]);
       expect(options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
       expect(options.filter((option) => option.isCorrect).map((option) => option.text)).toEqual(["RuBisCO in the stroma"]);
-      expect(wrongOf({ options })).toContain("ATP synthase in the thylakoid membrane");
+      // The one wrong answer as detailed as the right one is kept; the far longer one would be easy to rule out.
       expect(wrongOf({ options })).toContain("Catalase in the peroxisome");
+      expect(wrongOf({ options })).not.toContain("ATP synthase in the thylakoid membrane");
       expect(rightIsLongest({ type: "single", text: "", topic: "t", difficulty: 1, marks: 1, options })).toBe(false);
+    });
+
+    it("lets the right answer be longest by a hair, as it would be by chance", () => {
+      const options = pickOptions("What drove the 1789 crisis?", "state bankruptcy and debt", ["a failed harvest in Provence", "royal army mutinies", "rising grain export duties", "new church tithes"]);
+      expect(rightIsLongest({ type: "single", text: "", topic: "t", difficulty: 1, marks: 1, options })).toBe(false);
+      const close = { type: "single" as const, text: "", topic: "t", difficulty: 1 as const, marks: 1, options: [
+        { id: "a", text: "state bankruptcy and debt!", isCorrect: true }, { id: "b", text: "royal army mutinies", isCorrect: false },
+        { id: "c", text: "rising grain export duty", isCorrect: false }, { id: "d", text: "new church tithes", isCorrect: false }] };
+      expect(rightIsLongest(close)).toBe(false);
     });
 
     it("avoids wrong answers that are near-copies of each other", () => {

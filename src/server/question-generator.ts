@@ -150,7 +150,10 @@ export function pickOptions(text: string, correct: string, pool: string[], rando
     const lengths = wrong.map(optionLength);
     const options = [{ id: "a", text: correct, isCorrect: true }, ...wrong.map((option, index) => ({ id: "bcd"[index], text: option, isCorrect: false }))];
     let score = questionIssues({ id: "x", text, type: "single", options }).length * 100;
-    if (n > Math.max(...lengths)) score += 60; // the "pick the longest" trick would work
+    if (clearlyLonger(n, lengths)) score += 60; // the "pick the longest" trick would work
+    const all = [n, ...lengths];
+    // A wrong answer far longer than the rest is easy to rule out, which helps guessing just as much.
+    if (lengths.some((value) => value > 1.7 * (all.reduce((sum, other) => sum + other, 0) - value) / 3 && value - n > 15)) score += 30;
     if (n < Math.min(...lengths) && Math.min(...lengths) > n * 1.5) score += 15; // or "pick the shortest"
     if (lengths.filter((value) => value >= n * 0.85).length < 2) score += 25; // the right answer is one of few detailed options
     for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) if (optionOverlap(wrong[a], wrong[b]) >= 0.5) score += 40; // look-alike wrong answers
@@ -248,11 +251,19 @@ async function chat(key: string, system: string, user: string, fetcher: typeof f
 
 type Draft = ReturnType<typeof toQuestions>["valid"][number];
 const optionLength = (text: string) => text.trim().length;
-/** The "pick the longest option" trick works on this question: the right answer is strictly the longest. */
+/**
+ * The right answer is clearly the longest option (about 10% or more), so "pick the longest" gives it away. Being longest
+ * by a hair is fine and should happen about one time in four: if the right answer were never the longest, students
+ * could rule out the longest option instead.
+ */
+const clearlyLonger = (right: number, others: number[]) => {
+  const longest = Math.max(...others);
+  return right > longest && right - longest >= Math.max(4, longest * 0.1);
+};
 export const rightIsLongest = (question: QuestionInput) => {
   const right = question.options.filter((option) => option.isCorrect).map((option) => optionLength(option.text));
   const wrong = question.options.filter((option) => !option.isCorrect).map((option) => optionLength(option.text));
-  return right.length === 1 && wrong.length > 0 && right[0] > Math.max(...wrong);
+  return right.length === 1 && wrong.length > 0 && clearlyLonger(right[0], wrong);
 };
 
 const repairReply = z.object({ fixes: z.array(z.object({ id: z.coerce.number(), wrong: z.array(z.string()) }).passthrough()) });
