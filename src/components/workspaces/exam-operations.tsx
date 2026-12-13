@@ -5,6 +5,7 @@ import { request, useAction, useResource } from "./client";
 import type { ExamDetail } from "./exam-builder";
 import { CopilotBox, CopilotSwitch, type Copilot } from "./grading-copilot";
 import { VivaSwitch, VivaTranscript, type ExamVivas } from "./viva";
+import { AgreementPanel } from "./copilot-agreement";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -93,6 +94,7 @@ export function AnalyticsPanel({ examId }: { examId: string }) {
       row.text, row.facility ?? "—", row.discrimination ?? "—", row.skipped === null ? "—" : Math.round(row.skipped * 100) + "%",
       row.mostChosenWrong ?? "—", <span key="flags" className={row.flags.includes("Check answer key") ? "danger" : ""}>{row.flags.join(", ") || "—"}</span>,
     ])} /></section>
+    <AgreementPanel examId={examId} />
     <section className="panel"><h2>Paper fairness</h2>{fairness.data?.simulations ? <>
       <p>{fairness.data.simulations} simulations · {fairness.data.basis}</p><div className="grid">
         <div><h3>Blueprint sampling</h3><Histogram bins={fairness.data.blueprint.distribution} label="Blueprint difficulty" /></div>
