@@ -18,6 +18,7 @@ import { KeysPanel } from "./keys-panel";
 import { ExamStudio } from "./exam-studio";
 import { ExaminerCourse, ExaminerCourses, NewCourse } from "./courses";
 import { Gradebook } from "./gradebook";
+import { CloReport } from "./clo-report";
 
 const tools: Array<[string, string]> = [
   ["Questions", "questions"], ["Exam Studio", "studio"], ["Settings", "settings"], ["Candidates & keys", "candidates"],
@@ -30,7 +31,7 @@ export function Examiner({ section, examId, attemptId, tab, userId, name, course
   if (examId && attemptId) return <AttemptWorkspace key={attemptId} attemptId={attemptId} userId={userId} name={name} back={"/examiner/exams/" + examId} sandbox />;
   if (section === "requests") return <><Breadcrumb current="Re-attempt requests" /><RequestsPanel admin={false} /></>;
   if (section === "disputes") return <DisputesPanel role="examiner" />;
-  if (section === "courses") return courseId === "new" ? <NewCourse code={tab} /> : courseId ? (tab === "gradebook" ? <Gradebook courseId={courseId} /> : <ExaminerCourse key={courseId} courseId={courseId} />) : <ExaminerCourses />;
+  if (section === "courses") return courseId === "new" ? <NewCourse code={tab} /> : courseId ? (tab === "gradebook" ? <Gradebook courseId={courseId} /> : tab === "clo" ? <CloReport courseId={courseId} /> : <ExaminerCourse key={courseId} courseId={courseId} />) : <ExaminerCourses />;
   if (examId === "new") return <ExamBuilder />;
   if (examId) return <ManageExam key={examId} examId={examId} tab={tab} userId={userId} />;
   return <><Breadcrumb current="Exam tools" /><Heading title="Exam tools" note="Open one of your exams to manage its questions and settings." /></>;

@@ -12,9 +12,9 @@ const PAGES = [{
   code: "MATH-101", title: "Foundations of Mathematics", term: "Fall 2026",
   description: "Number sense, algebraic reasoning and checking your own work. Weekly quizzes, a midterm and a final; past papers are released here after results are published.",
   outcomes: [
-    { id: "CLO1", text: "Carry out arithmetic with whole numbers, fractions and percentages accurately." },
-    { id: "CLO2", text: "Solve linear equations and explain each step." },
-    { id: "CLO3", text: "Check an answer by estimating or by a second method." },
+    { id: "CLO1", text: "Carry out arithmetic with whole numbers, fractions and percentages accurately.", topics: ["Arithmetic"] },
+    { id: "CLO2", text: "Solve linear equations and explain each step.", topics: ["Algebra"] },
+    { id: "CLO3", text: "Check an answer by estimating or by a second method.", topics: ["Logic", "Data literacy"] },
   ],
   weeks: [
     { week: 1, topic: "Numbers and operations", notes: "Order of operations; mental arithmetic.", outcomes: ["CLO1"],

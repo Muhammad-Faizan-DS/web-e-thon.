@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { base, createDraft, db, expectCode, identities, login, request, serverLogs } from "./helpers";
+import { activate, base, createDraft, db, expectCode, identities, login, request, serverLogs } from "./helpers";
 
 describe("Course hub: course pages and past papers", () => {
   it("keeps pages to their owner, releases papers only after results, and shows answers only when released", async ({ onTestFailed }) => {
@@ -141,5 +141,64 @@ describe("Course gradebook", () => {
     const text = await csv.text();
     expect(text.split("\n")[0]).toContain("Gradebook quiz (/4)");
     expect(text).toMatch(/,3,3,4,75/);
+  });
+});
+
+describe("CLO report", () => {
+  it("measures each outcome from graded answers, and shows students only their published results", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(serverLogs()); });
+    const examiner = await login("examiner");
+    const other = await login("examiner2");
+    const member = await login("candidate2");
+    const outsider = await login("candidate");
+    const code = `CLO ${Date.now().toString(36).toUpperCase()}`;
+    const draft = await createDraft(examiner, { title: "CLO quiz", course: code, totalMarks: 4, settings: { integrityMode: "standard", sequentialReveal: false } });
+    const single = await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "2 + 2", topic: "Arithmetic", difficulty: 1, marks: 2,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }] } });
+    const written = await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "written", text: "Explain addition.", topic: "Essays", tags: ["CLO2"],
+      difficulty: 1, marks: 2, options: [] } });
+    expect([single.status, written.status]).toEqual([201, 201]);
+    const fixture = await activate(examiner, draft);
+    const started = await fixture.start(member);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const { id: attemptId, sessionId } = started.data;
+    const saved = await request(`/api/attempts/${attemptId}/answers`, { cookie: member, method: "PUT", data: { sessionId, answers: [
+      { qid: single.data.id, seq: 1, response: "a" }, { qid: written.data.id, seq: 1, response: "Counting on from the first number." }] } });
+    expect(saved.status, JSON.stringify(saved)).toBe(200);
+    expect((await request(`/api/attempts/${attemptId}/submit`, { cookie: member, method: "POST", data: { sessionId } })).status).toBe(200);
+    await db.query("update exams set ends_at = now() - interval '1 second' where id = $1", [draft.examId]);
+
+    const page = { code, title: "CLO course", outcomes: [{ id: "CLO1", text: "Add numbers.", topics: ["arithmetic"] }, { id: "CLO2", text: "Explain methods." },
+      { id: "CLO3", text: "Not assessed." }] };
+    const courseId = (await request("/api/courses", { cookie: examiner, method: "POST", data: page })).data.id as string;
+    const report = (threshold = 60) => request(`/api/courses/${courseId}/clo?threshold=${threshold}`, { cookie: examiner });
+    const mine = () => request(`/api/candidate/courses/${courseId}/clo`, { cookie: member });
+
+    // Before grading the written answer: CLO1 is measured, CLO2 is waiting for a mark (not a zero).
+    const early = await report();
+    expect(early.data.outcomes[0]).toMatchObject({ id: "CLO1", questions: 1, percent: 100, students: 1, meeting: 1 });
+    expect(early.data.outcomes[1]).toMatchObject({ id: "CLO2", questions: 1, percent: null, pending: 1, students: 0 });
+    expect(early.data.outcomes[2]).toMatchObject({ id: "CLO3", questions: 0 });
+    expect(early.data.unmapped).toEqual({ questions: 0, topics: [] });
+    expect(early.data.topics).toEqual(expect.arrayContaining([{ name: "Arithmetic", questions: 1, outcomes: ["CLO1"] }]));
+
+    expect((await request(`/api/answers/${attemptId}/${written.data.id}/grade`, { cookie: examiner, method: "PATCH", data: { marks: 1, feedback: "Half way." } })).status).toBe(200);
+    const graded = await report();
+    expect(graded.data.outcomes[1]).toMatchObject({ id: "CLO2", percent: 50, pending: 0, students: 1, meeting: 0, meetingPercent: 0 });
+    expect((await report(50)).data.outcomes[1]).toMatchObject({ meeting: 1, meetingPercent: 100 });
+    expect(graded.data.students).toEqual([expect.objectContaining({ id: identities.candidate2, outcomes: { CLO1: 100, CLO2: 50, CLO3: null } })]);
+    expectCode(await report(0), 400, "BAD_THRESHOLD");
+    expectCode(await request(`/api/courses/${courseId}/clo`, { cookie: other }), 403, "FORBIDDEN");
+    expectCode(await request(`/api/courses/${courseId}/clo`, { cookie: member }), 403, "FORBIDDEN");
+    const csv = await fetch(`${base}/api/courses/${courseId}/clo/csv`, { headers: { cookie: examiner } });
+    expect(csv.status).toBe(200);
+    expect(await csv.text()).toMatch(/CLO1 %,CLO2 %,CLO3 %[\s\S]*,100,50,/);
+
+    // The student sees nothing until results are published.
+    expect((await mine()).data.outcomes.every((outcome: { max: number }) => outcome.max === 0)).toBe(true);
+    expectCode(await request(`/api/candidate/courses/${courseId}/clo`, { cookie: outsider }), 404, "COURSE_NOT_FOUND");
+    expect((await request(draft.exam + "/results/publish", { cookie: examiner, method: "POST" })).status).toBe(200);
+    expect((await mine()).data.outcomes).toEqual([
+      expect.objectContaining({ id: "CLO1", percent: 100 }), expect.objectContaining({ id: "CLO2", percent: 50 }), expect.objectContaining({ id: "CLO3", percent: null, max: 0 })]);
   });
 });

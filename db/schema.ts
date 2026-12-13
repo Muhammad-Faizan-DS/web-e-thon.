@@ -444,7 +444,8 @@ export const studioDrafts = pgTable("studio_drafts", {
  * examiner's published exams with the same course code. Past papers are released by the examiner only after results are
  * published, with answers and marking criteria only when chosen.
  */
-export type CourseOutcome = { id: string; text: string };
+/** `topics` is optional: pages saved before the CLO report have none (jsonb, no migration). */
+export type CourseOutcome = { id: string; text: string; topics?: string[] };
 export type CourseMaterial = { title: string; url: string; kind: "slides" | "reading" | "video" | "notes" | "link"; note: string };
 /** `materials` is optional: pages saved before course materials existed have none (no migration; jsonb). */
 export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[]; materials?: CourseMaterial[] };

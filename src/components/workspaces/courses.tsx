@@ -9,9 +9,10 @@ import { RequestError, request, useAction, useResource } from "./client";
 import { CoursePractice } from "./course-practice";
 import { courseInput } from "@/lib/contracts/courses";
 import { MyGrades } from "./gradebook";
+import { MyOutcomes } from "./clo-report";
 
 /** Course hub (PRD §24.13): course pages (syllabus, outcomes, weekly plan) and past papers. */
-type Outcome = { id: string; text: string };
+type Outcome = { id: string; text: string; topics?: string[] };
 type MaterialKind = "slides" | "reading" | "video" | "notes" | "link";
 type Material = { title: string; url: string; kind: MaterialKind; note: string };
 type Week = { week: number; topic: string; notes: string; outcomes: string[]; materials?: Material[] };
@@ -141,12 +142,16 @@ export function CourseEditor({ courseId, initial, onSaved }: { courseId?: string
   const [form, setForm] = useState<CourseFields>(() => initial ? structuredClone(initial) : blank());
   const job = useAction();
   const set = <K extends keyof CourseFields>(key: K, value: CourseFields[K]) => setForm((current) => ({ ...current, [key]: value }));
+  // Topics found on the course's exam questions, offered for mapping questions to outcomes (CLO report).
+  const examTopics = useResource<{ topics: Array<{ name: string; questions: number }> }>(courseId ? `/api/courses/${courseId}/clo` : null).data?.topics ?? [];
+  const setTopics = (index: number, topics: string[]) => set("outcomes", form.outcomes.map((row, at) => at === index ? { ...row, topics } : row));
   const ids = form.outcomes.map((item) => item.id.trim()).filter(Boolean);
 
   function save(event: FormEvent) {
     event.preventDefault();
     // Only the editable fields: the page record from the server also carries its id, owner and timestamps.
-    const payload = { code: form.code, title: form.title, description: form.description, term: form.term, outcomes: form.outcomes.filter((item) => item.id.trim() || item.text.trim()),
+    const payload = { code: form.code, title: form.title, description: form.description, term: form.term, outcomes: form.outcomes.filter((item) => item.id.trim() || item.text.trim())
+      .map((item) => ({ id: item.id, text: item.text, topics: [...new Set((item.topics ?? []).map((topic) => topic.trim()).filter(Boolean))] })),
       weeks: form.weeks.filter((item) => item.topic.trim()).map((item) => ({ week: item.week, topic: item.topic, notes: item.notes,
         outcomes: item.outcomes.filter((id) => ids.includes(id)),
         materials: (item.materials ?? []).filter((material) => material.title.trim() || material.url.trim()) })) };
@@ -178,8 +183,15 @@ export function CourseEditor({ courseId, initial, onSaved }: { courseId?: string
         <label className="course-grow">Outcome<input maxLength={500} value={item.text} placeholder="Students can …"
           onChange={(event) => set("outcomes", form.outcomes.map((row, at) => at === index ? { ...row, text: event.target.value } : row))} /></label>
         <button type="button" className="ghost" aria-label={`Remove outcome ${item.id || index + 1}`} onClick={() => set("outcomes", form.outcomes.filter((_, at) => at !== index))}>Remove</button>
+        <label className="course-topics-field">Question topics it assesses <span className="muted">(comma-separated; questions tagged “{item.id || "CLO1"}” count too)</span>
+          <input maxLength={2000} value={(item.topics ?? []).join(", ")} placeholder="e.g. Algebra, Linear equations"
+            onChange={(event) => setTopics(index, event.target.value.split(",").map((topic) => topic.replace(/^\s+/, "")))} /></label>
+        {examTopics.length > 0 && <div className="course-topic-chips" role="group" aria-label={`Add an exam topic to ${item.id || "this outcome"}`}>
+          {examTopics.filter((topic) => !(item.topics ?? []).some((value) => value.trim().toLowerCase() === topic.name.toLowerCase())).map((topic) =>
+            <button type="button" key={topic.name} className="ghost course-topic-chip"
+              onClick={() => setTopics(index, [...(item.topics ?? []).map((value) => value.trim()).filter(Boolean), topic.name])}>+ {topic.name} <span className="muted">({topic.questions})</span></button>)}</div>}
       </div>)}
-      <button type="button" disabled={form.outcomes.length >= 20} onClick={() => set("outcomes", [...form.outcomes, { id: `CLO${form.outcomes.length + 1}`, text: "" }])}>Add outcome</button>
+      <button type="button" disabled={form.outcomes.length >= 20} onClick={() => set("outcomes", [...form.outcomes, { id: `CLO${form.outcomes.length + 1}`, text: "", topics: [] }])}>Add outcome</button>
     </section>
     <section className="panel"><h2>Weekly plan</h2>
       {form.weeks.map((item, index) => <fieldset className="course-week-edit" key={index}><legend>Week {item.week}</legend>
@@ -242,6 +254,7 @@ export function ExaminerCourse({ courseId }: { courseId: string }) {
   return <><Crumbs root={["Courses", "/examiner/courses"]} items={[[data?.course.code ?? "Course"]]} />
     <Heading title={data ? `${data.course.code} · ${data.course.title}` : "Course"} note={data ? [data.course.term, `${data.students} student${data.students === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : undefined}
       action={data && <div className="actions"><Link className="button" href={`/examiner/courses/${courseId}/gradebook`}>Gradebook</Link>
+        <Link className="button" href={`/examiner/courses/${courseId}/clo`}>CLO report</Link>
         <button onClick={() => setEditing(!editing)}>{editing ? "Close editor" : "Edit page"}</button></div>} />
     <Feedback error={page.error} pending={page.pending} />
     {data && (editing ? <CourseEditor key={data.course.id} courseId={data.course.id} initial={data.course} onSaved={async () => { await page.reload(); setEditing(false); }} />
@@ -341,6 +354,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
       </section>
       {courseId && <CoursePractice courseId={courseId} paperId={practicePaper} />}
       {courseId && <MyGrades courseId={courseId} />}
+      {courseId && data.course.outcomes.length > 0 && <MyOutcomes courseId={courseId} />}
       <Syllabus course={data.course} trackId={data.course.id} />
       <section className="panel" aria-labelledby="my-exams-heading"><h2 id="my-exams-heading">Your exams in this course</h2>
         {data.exams.length === 0 ? <p className="empty">No exams yet.</p> : <ul className="course-papers">{data.exams.map((exam) => <li key={exam.id}>

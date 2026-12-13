@@ -11,6 +11,8 @@ export const courseCode = z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9][A
 export const outcome = z.object({
   id: z.string().trim().regex(/^[A-Za-z0-9-]{1,12}$/, "Use a short id such as CLO1."),
   text: z.string().trim().min(3).max(500),
+  /** Question topics assessed by this outcome (CLO report). A question also counts when tagged with the outcome id. */
+  topics: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
 }).strict();
 /** Course materials are links (slides, readings, videos), never uploads: only http(s) addresses, shown with rel="noopener". */
 export const materialKind = z.enum(["slides", "reading", "video", "notes", "link"]);

@@ -568,3 +568,32 @@
 :where(.portal-root) .course-material-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:8px;border-radius:10px;background:var(--surface-2)}
 :where(.portal-root) .course-kind-field{width:120px;flex:none}
 :where(.portal-root) .course-materials-edit>button{justify-self:start}
+
+/* CLO report. */
+:where(.portal-root) .course-topics-field{flex-basis:100%;font-size:.9rem}
+:where(.portal-root) .course-row:has(.course-topics-field){flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border)}
+:where(.portal-root) .course-topic-chips{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
+:where(.portal-root) .course-topic-chip{padding:4px 10px;font-size:.82rem;border-radius:999px}
+:where(.portal-root) .clo-controls{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
+:where(.portal-root) .clo-controls label{display:flex;gap:10px;align-items:center}
+:where(.portal-root) .clo-controls p{margin:0 0 8px auto}
+:where(.portal-root) .clo-list{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+:where(.portal-root) .clo-card{display:grid;gap:12px}
+:where(.portal-root) .clo-head{display:flex;gap:10px;align-items:baseline}
+:where(.portal-root) .clo-head p{margin:0;font-weight:600}
+:where(.portal-root) .clo-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+:where(.portal-root) .clo-figures>div{display:grid;gap:4px;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+:where(.portal-root) .clo-label{font-size:.85rem;color:var(--muted-foreground)}
+:where(.portal-root) .clo-big{font-size:1.5rem}
+:where(.portal-root) .clo-bar{display:block;height:8px;border-radius:999px;background:var(--border);overflow:hidden;min-width:80px}
+:where(.portal-root) .clo-bar span{display:block;height:100%;background:var(--accent);border-radius:inherit}
+:where(.portal-root) .clo-meta{margin:0}
+:where(.portal-root) .clo-exams{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-width:480px}
+:where(.portal-root) .clo-exams li{display:flex;justify-content:space-between;gap:12px;font-size:.9rem;padding:3px 0;border-bottom:1px solid var(--border)}
+:where(.portal-root) .clo-students summary{cursor:pointer;font-weight:700}
+:where(.portal-root) .clo-students th[scope=row]{text-transform:none;letter-spacing:normal;font-size:.95rem;color:var(--foreground)}
+:where(.portal-root) .clo-students td[data-below=true]{color:var(--danger);font-weight:600}
+:where(.portal-root) .clo-mine{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:10px}
+:where(.portal-root) .clo-mine li{display:grid;grid-template-columns:auto 1fr minmax(100px,180px) 56px;gap:10px;align-items:center}
+:where(.portal-root) .clo-mine li>.muted{grid-column:3/5}
+@media (max-width:640px){:where(.portal-root) .clo-mine li{grid-template-columns:auto 1fr}:where(.portal-root) .clo-mine .clo-bar{grid-column:1/-1}}
