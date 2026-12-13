@@ -2,6 +2,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { SeverityMark, type Severity } from "./marks";
+import { STICKER_BUTTON } from "./section";
 
 type Decision = "Dismissed" | "Follow up";
 /** a block on the incident's mini timeline (percent of a 60 s window) or a point marker */
@@ -50,16 +51,16 @@ const NEVER: { label: string; icon: React.ReactNode }[] = [
 /** The incident drawn as a 60-second strip: shaded blocks for time offline/away, markers for events. */
 function MiniTimeline({ marks, level }: { marks: Mark[]; level: Severity }) {
   return (
-    <div aria-hidden className="relative mt-4 h-9 max-w-[38rem] rounded-md bg-surface-2 ring-1 ring-inset ring-border">
+    <div aria-hidden className="relative mt-4 h-9 max-w-[38rem] rounded-xl bg-surface-2 ring-1 ring-inset ring-border">
       {marks.map((m, i) =>
         "from" in m ? (
           <div
             key={i}
             className={cn(
-              "absolute inset-y-1 grid place-items-center overflow-hidden rounded px-2 text-[11px] font-semibold whitespace-nowrap",
+              "absolute inset-y-1 grid place-items-center overflow-hidden rounded-lg px-2 text-[11px] font-semibold whitespace-nowrap",
               m.kind === "offline" && "bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--muted-foreground)_35%,transparent)_0_3px,transparent_3px_7px)] text-foreground ring-1 ring-inset ring-muted-foreground/40",
-              m.kind === "hidden" && level === "priority" && "bg-danger/20 text-foreground ring-1 ring-inset ring-danger/50",
-              m.kind === "hidden" && level !== "priority" && "bg-warning-dot/25 text-foreground ring-1 ring-inset ring-warning-dot/60",
+              m.kind === "hidden" && level === "priority" && "bg-[var(--coral-soft)] text-[var(--coral-ink)] ring-2 ring-inset ring-[var(--coral)]",
+              m.kind === "hidden" && level !== "priority" && "bg-[var(--sun-soft)] text-[var(--sun-ink)] ring-2 ring-inset ring-[var(--sun)]",
             )}
             style={{ left: `${m.from}%`, width: `${m.to - m.from}%` }}
           >
@@ -67,7 +68,7 @@ function MiniTimeline({ marks, level }: { marks: Mark[]; level: Severity }) {
           </div>
         ) : (
           <div key={i} className="absolute top-1/2 flex -translate-y-1/2 items-center gap-1.5" style={{ left: `${m.at}%` }}>
-            <span className={cn("grid size-5 shrink-0 -translate-x-1/2 place-items-center rounded-full text-[11px] font-bold text-white", m.kind === "paste" ? "bg-danger" : "bg-success")}>{m.kind === "paste" ? "!" : "✓"}</span>
+            <span className={cn("grid size-5 shrink-0 -translate-x-1/2 place-items-center rounded-full text-[11px] font-bold text-[#14161a] ring-2 ring-[var(--sticker-line)]", m.kind === "paste" ? "bg-[var(--coral)]" : "bg-[var(--mint)]")}>{m.kind === "paste" ? "!" : "✓"}</span>
             <span className="-ml-2 hidden text-[11px] font-medium whitespace-nowrap sm:inline">{m.label}</span>
           </div>
         ),
@@ -88,12 +89,12 @@ export function Incidents() {
 
   return (
     <>
-      <ol className="mt-12 border-t border-border">
+      <ol className="sticker-card mt-12 px-5 sm:px-7">
         {INCIDENTS.map((inc) => {
           const history = log[inc.id] ?? [];
           const current = history.at(-1);
           return (
-            <li key={inc.id} className="grid gap-x-8 gap-y-3 border-b border-border py-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
+            <li key={inc.id} className="grid gap-x-8 gap-y-3 border-b border-border py-6 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_15rem]">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="font-mono text-[13px] text-muted-foreground tabular-nums">{inc.at}</span>
@@ -115,10 +116,7 @@ export function Incidents() {
                           type="button"
                           aria-pressed={current?.d === d}
                           onClick={() => decide(inc.id, d)}
-                          className={cn(
-                            "inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border px-3 text-[14px] font-medium transition-[background-color,border-color,color] duration-150 active:translate-y-px",
-                            current?.d === d ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-surface hover:border-foreground/40 hover:bg-surface-2",
-                          )}
+                          className={cn(STICKER_BUTTON, "flex-1 px-3", current?.d === d && "bg-[var(--mint)] text-[#14161a]")}
                         >
                           {d === "Dismissed" ? "Dismiss" : "Follow up"}
                         </button>
@@ -140,21 +138,22 @@ export function Incidents() {
       </ol>
       <p className="mt-4 text-[14px] text-muted-foreground">Sample incidents with fictional data. A decision never changes marks, status or time.</p>
 
-      <div className="mt-16 text-center">
-        <h3 className="font-display text-[20px] font-semibold tracking-[-0.02em]">What this record never contains</h3>
-        <ul className="mx-auto mt-6 grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {/* what is never collected: one coral field, each item a sticker chip with its pictogram crossed out */}
+      <div className="tone-field tone-coral mt-16 px-5 py-8 text-center sm:px-10">
+        <h3 className="font-display text-[20px] font-semibold tracking-[-0.02em] text-[var(--tone-ink)]">What this record never contains</h3>
+        <ul className="mx-auto mt-6 flex max-w-4xl flex-wrap justify-center gap-3">
           {NEVER.map((n) => (
-            <li key={n.label} className="flex flex-col items-center gap-3 rounded-xl border border-border bg-surface px-3 py-5">
-              <span aria-hidden className="relative grid size-14 place-items-center rounded-full border-2 border-dashed border-danger/45 text-muted-foreground">
-                <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">{n.icon}</svg>
-                <span className="absolute top-1/2 left-1/2 h-[3px] w-[86%] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-danger" />
+            <li key={n.label} className="sticker-chip inline-flex items-center gap-2.5 rounded-full bg-surface py-2 pr-4 pl-2.5">
+              <span aria-hidden className="relative grid size-8 place-items-center rounded-full bg-[var(--tone-soft)] text-[var(--tone-ink)]">
+                <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">{n.icon}</svg>
+                <span className="absolute top-1/2 left-1/2 h-[2.5px] w-[80%] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-[var(--tone-ink)]" />
               </span>
-              <span className="text-[14px] leading-tight font-medium">{n.label}</span>
+              <span className="text-[14px] font-semibold">{n.label}</span>
               <span className="sr-only"> (never collected)</span>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-[13px] text-muted-foreground">Only short facts are noted: when the page was hidden, for how long, and paste lengths. Never their content.</p>
+        <p className="mx-auto mt-5 max-w-[60ch] text-[14px] text-[var(--tone-ink)]">Only short facts are noted: when the page was hidden, for how long, and paste lengths. Never their content.</p>
       </div>
     </>
   );

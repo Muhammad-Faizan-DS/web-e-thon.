@@ -2,6 +2,7 @@
 import * as React from "react";
 import { fmtClock, fmtTime } from "@/lib/utils";
 import { cn } from "@/lib/utils";
+import { STICKER_BUTTON } from "./section";
 
 const DURATION = 20 * 60_000;
 const STEP = 10 * 60_000;
@@ -35,7 +36,7 @@ export function ClockDemo() {
   const minutes = Math.round(offset / 60_000);
 
   return (
-    <div className="relative rounded-2xl border border-border bg-surface p-5  sm:p-7">
+    <div className="sticker-card relative p-5 sm:p-7">
       <div className="flex items-baseline justify-between gap-4">
         <p className="font-display text-[13px] font-semibold">Sample attempt · 20 minutes</p>
         <p className="text-[12px] text-muted-foreground">Times in PKT</p>
@@ -82,7 +83,7 @@ function ClockButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
     <button
       type="button"
       {...props}
-      className="inline-flex min-h-11 items-center rounded-lg border border-border-strong bg-surface px-4 text-[14px] font-medium transition-[background-color,border-color] duration-150 hover:border-foreground/40 hover:bg-surface-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-45"
+      className={STICKER_BUTTON}
     />
   );
 }

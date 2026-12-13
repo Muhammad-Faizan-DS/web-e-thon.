@@ -11,16 +11,18 @@ const FEATURES = [
   [NotebookPen, "Scratchpad", "Per-attempt notes that survive a refresh and are never graded."],
 ] as const;
 
-/** The eight secondary features as a two-column hairline list. */
+/** The eight secondary features as sticker tiles, each with its pictogram on a mint chip like the journey's stops. */
 export function Features() {
   return (
-    <ul className="mt-12 grid border-t border-border sm:grid-cols-2 sm:gap-x-12">
+    <ul className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {FEATURES.map(([Icon, title, body]) => (
-        <li key={title} className="grid grid-cols-[2.25rem_1fr] gap-4 border-b border-border py-6">
-          <Icon className="mt-0.5 size-5 text-primary" aria-hidden />
+        <li key={title} className="sticker-card flex flex-col gap-4 p-5 shadow-[var(--pop-shadow-sm)]">
+          <span aria-hidden className="tone-mint grid size-11 place-items-center rounded-full border-2 border-[color-mix(in_oklab,var(--tone)_60%,transparent)] bg-[var(--tone-soft)] text-[var(--tone-ink)]">
+            <Icon className="size-5" />
+          </span>
           <div>
-            <h3 className="font-display text-[17px] font-semibold tracking-[-0.01em]">{title}</h3>
-            <p className="mt-1 text-[15px] leading-[1.6] text-muted-foreground">{body}</p>
+            <h3 className="font-display text-[17px] leading-tight font-semibold tracking-[-0.01em]">{title}</h3>
+            <p className="mt-1.5 text-[14px] leading-[1.6] text-muted-foreground">{body}</p>
           </div>
         </li>
       ))}

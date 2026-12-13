@@ -33,13 +33,15 @@ const STATS = [
   ["Not started", "1"],
 ] as const;
 
-/** Inner wells: page tone + hairline, no shadows, no colour fills. */
-const CELL = "bg-white/45 ring-1 ring-inset ring-foreground/[0.07] dark:bg-white/[0.035] dark:ring-white/[0.08]";
-const BTN = "rounded-md px-3 py-1 text-[11px] font-semibold";
+/** Inner wells: the paper tone with a hairline, as in the signed-in app. */
+const CELL = "bg-surface-2 ring-1 ring-inset ring-border";
+const BTN = "rounded-lg px-3 py-1 text-[11px] font-semibold";
+/** The stat tiles are colour fields, as on the app's dashboards: what needs attention stands out in its tone. */
+const STAT_TONE = ["tone-mint", "tone-coral", "tone-sky", "", ""];
 
 /**
- * A coded, non-interactive picture of the live monitor with sample data, set in a plain frame with a
- * hairline border. Screen readers get the one-line summary; the frame itself is decorative.
+ * A coded, non-interactive picture of the live monitor with sample data, on a sticker card like the
+ * rest of the page. Screen readers get the one-line summary; the frame itself is decorative.
  */
 export function ProductFrame({ className }: { className?: string }) {
   const [t, setT] = React.useState(0);
@@ -56,15 +58,14 @@ export function ProductFrame({ className }: { className?: string }) {
       </figcaption>
       <div
         aria-hidden
-        className="relative animate-[rise-far_1s_0.35s_cubic-bezier(0.22,1,0.36,1)_both] overflow-hidden rounded-[18px] border border-white/70 bg-white/50 text-foreground backdrop-blur-2xl backdrop-saturate-150 select-none [mask-image:linear-gradient(to_bottom,black_82%,transparent)] dark:border-white/10 dark:bg-surface/50"
+        className="sticker-card relative animate-[rise-far_1s_0.35s_cubic-bezier(0.22,1,0.36,1)_both] overflow-hidden text-foreground select-none"
       >
-        <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent dark:via-white/30" />
         {/* top bar */}
-        <div className="flex items-center gap-3 border-b border-foreground/[0.07] px-4 py-3 sm:px-5">
+        <div className="flex items-center gap-3 border-b border-border bg-surface-2 px-4 py-3 sm:px-5">
           <span className="flex gap-1.5">
-            <span className="size-2.5 rounded-full bg-foreground/20" />
-            <span className="size-2.5 rounded-full bg-foreground/20" />
-            <span className="size-2.5 rounded-full bg-foreground/20" />
+            <span className="size-2.5 rounded-full bg-[var(--coral)]" />
+            <span className="size-2.5 rounded-full bg-[var(--sun)]" />
+            <span className="size-2.5 rounded-full bg-[var(--mint)]" />
           </span>
           <p className="ml-2 truncate text-[13px] font-semibold">Data Science Fundamentals · DSF-101</p>
           <span className={cn("ml-auto hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] text-muted-foreground sm:inline-flex", CELL)}>
@@ -76,8 +77,8 @@ export function ProductFrame({ className }: { className?: string }) {
           <div className="min-w-0 p-4 sm:p-5">
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
               {STATS.map(([k, v], i) => (
-                <div key={k} className={cn("rounded-lg px-3 py-2.5", CELL, i > 2 && "hidden sm:block")}>
-                  <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{i === 1 && <span className="size-1.5 rounded-full bg-danger" />}{k}</p>
+                <div key={k} className={cn("rounded-xl px-3 py-2.5", STAT_TONE[i] ? cn(STAT_TONE[i], "bg-[var(--tone-soft)]") : CELL, i > 2 && "hidden sm:block")}>
+                  <p className={cn("flex items-center gap-1.5 text-[11px]", STAT_TONE[i] ? "font-medium text-[var(--tone-ink)]" : "text-muted-foreground")}>{i === 1 && <span className="size-1.5 rounded-full bg-[var(--coral)]" />}{k}</p>
                   <p className="text-[20px] font-semibold tabular-nums">{v}</p>
                 </div>
               ))}
@@ -85,7 +86,7 @@ export function ProductFrame({ className }: { className?: string }) {
             <div className={cn("mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-muted-foreground", CELL)}>
               <Search className="size-3.5" /> Search by name or student ID
             </div>
-            <ul className="mt-2 divide-y divide-foreground/[0.07]">
+            <ul className="mt-2 divide-y divide-border">
               {ROWS.map((r) => {
                 const tone = TONE[r.tone];
                 const answered = r.tone === "live" ? Math.min(TOTAL - 1, r.answered + climb) : r.answered;
@@ -122,23 +123,23 @@ export function ProductFrame({ className }: { className?: string }) {
             </ul>
           </div>
 
-          <div className="hidden border-l border-foreground/[0.07] p-5 lg:block">
+          <div className="hidden border-l border-border p-5 lg:block">
             <p className="text-[12px] font-semibold text-muted-foreground">Needs your attention</p>
-            <div className={cn("mt-3 rounded-lg p-3.5", CELL)}>
-              <p className="flex items-center gap-1.5 text-[12px] font-semibold"><span className="size-2 rounded-full bg-danger" /> Priority review · Bilal Ahmed</p>
+            <div className="tone-field tone-coral mt-3 rounded-2xl p-3.5">
+              <p className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--tone-ink)]"><span className="size-2 rounded-full bg-[var(--tone)]" /> Priority review · Bilal Ahmed</p>
               <p className="mt-2 text-[12px] leading-[1.55]">
                 The exam page was hidden for 45 s. Two seconds after returning to Question 3, a 348-character paste was blocked. What happened while the page was hidden is unknown.
               </p>
               <div className="mt-3 flex gap-2">
-                <span className={cn(BTN, "bg-white/60 ring-1 ring-inset ring-foreground/15 dark:bg-white/5")}>Dismiss</span>
-                <span className={cn(BTN, "bg-foreground text-background")}>Follow up</span>
+                <span className={cn(BTN, "sticker-chip bg-surface shadow-none")}>Dismiss</span>
+                <span className={cn(BTN, "sticker-chip bg-[var(--mint)] text-[#14161a]")}>Follow up</span>
               </div>
             </div>
-            <div className={cn("mt-3 rounded-lg p-3.5", CELL)}>
-              <p className="flex items-center gap-1.5 text-[12px] font-semibold"><span className="size-2 rounded-full bg-warning-dot" /> Unlock request · Omar Farooq</p>
+            <div className="tone-field tone-sun mt-3 rounded-2xl p-3.5">
+              <p className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--tone-ink)]"><span className="size-2 rounded-full bg-[var(--tone)]" /> Unlock request · Omar Farooq</p>
               <p className="mt-2 text-[12px] leading-[1.55] text-muted-foreground">Opened on a 4th device after his laptop shut down. Clock kept running.</p>
               <div className="mt-3 flex gap-2">
-                <span className={cn(BTN, "bg-white/60 ring-1 ring-inset ring-foreground/15 dark:bg-white/5")}>Review</span>
+                <span className={cn(BTN, "sticker-chip bg-surface shadow-none")}>Review</span>
               </div>
             </div>
             <p className="mt-5 text-[11px] text-muted-foreground">Sample data</p>

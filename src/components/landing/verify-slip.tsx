@@ -4,7 +4,7 @@ import DecryptedText from "@/components/bits/DecryptedText";
 /** A result stub with its verification code. Sample data. */
 export function VerifySlip() {
   return (
-    <div className="relative w-full max-w-[30rem] rounded-2xl border border-border bg-surface ">
+    <div className="sticker-card relative w-full max-w-[30rem]">
       <div className="px-6 pt-5 pb-6 sm:px-8">
         <div className="flex items-baseline justify-between gap-3">
           <p className="font-display text-[15px] font-semibold tracking-[-0.01em]">Statistics Quiz 1 · Result</p>

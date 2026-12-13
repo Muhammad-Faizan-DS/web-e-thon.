@@ -36,16 +36,14 @@ export function Hero() {
           <Workflow />
         </div>
 
-        {/* glass needs something behind it: a soft emerald light and the dot field (siblings, no mask on the
-            frame's ancestors, or the blur would have nothing to see) */}
+        {/* the monitor sits on a mint field, offset like a stack of paper (as the role screens do) */}
         <div className="relative mt-16 md:mt-20">
-          <div aria-hidden className="pointer-events-none absolute -inset-x-4 -inset-y-12 bg-[radial-gradient(40%_45%_at_30%_40%,color-mix(in_oklab,var(--primary)_26%,transparent),transparent_70%),radial-gradient(34%_40%_at_72%_62%,color-mix(in_oklab,#14b8a6_20%,transparent),transparent_70%)] md:-inset-x-10" />
-          <DotsBackground className="-inset-x-4 -inset-y-12 z-0 [mask-image:radial-gradient(75%_70%_at_50%_45%,black,transparent)] md:-inset-x-10" />
+          <div aria-hidden className="tone-field tone-mint absolute inset-0 translate-x-3 translate-y-3 rotate-[0.8deg] md:translate-x-4 md:translate-y-4" />
           <div className="relative z-10">
             <ProductFrame />
           </div>
         </div>
-        <p className="mt-2 text-center text-[13px] text-muted-foreground">Sample data · what an examiner sees during an exam: who is working, who is offline, and what needs a decision.</p>
+        <p className="mt-8 text-center text-[13px] text-muted-foreground">Sample data · what an examiner sees during an exam: who is working, who is offline, and what needs a decision.</p>
       </div>
     </section>
   );

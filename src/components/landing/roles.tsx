@@ -47,20 +47,20 @@ type RoleKey = keyof typeof ROLES;
 
 /**
  * One tab per role. Each panel shows what that role does as four pictogram tiles (a few words each),
- * beside a glass picture of their screen on a soft emerald light.
+ * beside a sticker card of their screen on a mint field.
  */
 export function Roles() {
   const [tab, setTab] = React.useState<RoleKey>("candidate");
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as RoleKey)} className="mt-12">
-      <TabsList aria-label="Roles" className="mx-auto w-fit gap-2 rounded-xl border-0 bg-surface-2 p-1.5">
+      <TabsList aria-label="Roles" className="mx-auto h-auto w-fit gap-2 rounded-2xl border-0 bg-transparent p-1">
         {(Object.keys(ROLES) as RoleKey[]).map((k) => {
           const Icon = ROLES[k].icon;
           return (
             <TabsTrigger
               key={k}
               value={k}
-              className="h-11 gap-2 rounded-lg border-0 px-3 font-display text-[14px] font-semibold sm:px-4 sm:text-[15px] text-muted-foreground [--pg-accent:var(--primary)] data-[state=active]:bg-surface data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] [&_svg]:size-5"
+              className="sticker-chip h-11 gap-2 rounded-xl !border-2 !border-[var(--sticker-line)] bg-surface dark:!border-border-strong px-3 font-display text-[14px] font-semibold text-foreground shadow-none sm:px-4 sm:text-[15px] [--pg-accent:var(--primary)] data-[state=active]:bg-[var(--mint)] data-[state=active]:text-[#14161a] data-[state=active]:shadow-[var(--pop-shadow-sm)] data-[state=active]:[--pg-accent:currentColor] [&_svg]:size-5"
             >
               <span className="hidden sm:inline-flex"><Icon /></span> {ROLES[k].label}
             </TabsTrigger>
@@ -73,10 +73,10 @@ export function Roles() {
             {ROLES[k].items.map((it, i) => (
               <li
                 key={it.title}
-                className="flex animate-[rise_0.5s_cubic-bezier(0.22,1,0.36,1)_both] flex-col gap-4 rounded-xl border border-border bg-surface p-5"
+                className="sticker-card flex shadow-[var(--pop-shadow-sm)] animate-[rise_0.5s_cubic-bezier(0.22,1,0.36,1)_both] flex-col gap-4 p-5"
                 style={{ animationDelay: `${i * 70}ms` }}
               >
-                <span aria-hidden className="grid size-14 place-items-center rounded-full border-2 border-border-strong text-foreground [--pg-accent:var(--primary)] [&_svg]:size-7">
+                <span aria-hidden className="tone-mint grid size-14 place-items-center rounded-full border-2 border-[color-mix(in_oklab,var(--tone)_60%,transparent)] bg-[var(--tone-soft)] text-[var(--tone-ink)] [--pg-accent:var(--tone-ink)] [&_svg]:size-7">
                   <it.icon />
                 </span>
                 <div>
@@ -87,7 +87,8 @@ export function Roles() {
             ))}
           </ul>
           <div className="relative">
-            <div aria-hidden className="pointer-events-none absolute -inset-6 bg-[radial-gradient(45%_50%_at_35%_40%,color-mix(in_oklab,var(--primary)_22%,transparent),transparent_70%),radial-gradient(35%_40%_at_75%_70%,color-mix(in_oklab,#14b8a6_18%,transparent),transparent_70%)]" />
+            {/* a mint colour field behind the screen, offset like a stack of paper */}
+            <div aria-hidden className="tone-field tone-mint absolute inset-0 translate-x-3 translate-y-3 rotate-[1.5deg]" />
             <div className="relative"><RoleMock kind={ROLES[k].mock} /></div>
           </div>
         </TabsContent>
@@ -98,8 +99,8 @@ export function Roles() {
 
 function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <figure className="overflow-hidden rounded-2xl border border-white/70 bg-white/55 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-surface/50">
-      <figcaption className="flex items-center justify-between border-b border-foreground/[0.07] px-5 py-3">
+    <figure className="sticker-card overflow-hidden">
+      <figcaption className="flex items-center justify-between border-b border-border bg-surface-2 px-5 py-3">
         <span className="font-display text-[13px] font-semibold">{title}</span>
         <span className="text-[12px] text-muted-foreground">Sample data</span>
       </figcaption>

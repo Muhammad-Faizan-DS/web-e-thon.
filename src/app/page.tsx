@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { SiteNav } from "@/components/landing/nav";
 import { Hero } from "@/components/landing/hero";
-import { Lede, Point, SectionTitle, WRAP } from "@/components/landing/section";
+import { Eyebrow, Lede, Points, SectionTitle, WRAP } from "@/components/landing/section";
+import { Squiggle } from "@/components/fun/stickers";
 import { ClockDemo } from "@/components/landing/clock-demo";
 import { ReceiptDemo } from "@/components/landing/receipt-demo";
 import { Incidents } from "@/components/landing/incidents";
@@ -29,6 +30,7 @@ export default function Home() {
         <section id="how" aria-labelledby="how-title" className="mt-20 scroll-mt-16 border-t border-border py-24 md:mt-24 md:py-32">
           <div className={WRAP}>
             <Reveal className="text-center">
+              <Eyebrow className="mb-5">Time and saving</Eyebrow>
               <SectionTitle id="how-title" className="mx-auto">Two questions a candidate never has to ask.</SectionTitle>
               <Lede className="mx-auto">
                 &ldquo;How long do I have?&rdquo; and &ldquo;Is my latest answer saved?&rdquo; are answered on screen at all
@@ -38,7 +40,8 @@ export default function Home() {
 
             <div className="mt-20">
               <div className="text-center">
-                <h3 className="text-[clamp(1.5rem,2.4vw,2rem)] font-semibold tracking-[-0.025em]">How long do I have?</h3>
+                <p className="font-mono text-[12px] text-muted-foreground">01</p>
+                <h3 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] font-semibold tracking-[-0.025em]">How long do I have?</h3>
                 <p className="mt-1 text-[16px] text-muted-foreground">The server keeps the clock, not the device.</p>
               </div>
               <Flow
@@ -51,18 +54,15 @@ export default function Home() {
                 ]}
               />
               <div className="mt-14 grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-20">
-                <ul className="divide-y divide-border">
-                  <Point title="Set once, when the attempt starts" />
-                  <Point title="Nothing on the device can move it" />
-                  <Point title="No accidental extra time" />
-                </ul>
+                <Points items={["Set once, when the attempt starts", "Nothing on the device can move it", "No accidental extra time"]} />
                 <Reveal delay={0.1}><ClockDemo /></Reveal>
               </div>
             </div>
 
             <div className="mt-28">
               <div className="text-center">
-                <h3 className="text-[clamp(1.5rem,2.4vw,2rem)] font-semibold tracking-[-0.025em]">Is my answer saved?</h3>
+                <p className="font-mono text-[12px] text-muted-foreground">02</p>
+                <h3 className="mt-1 text-[clamp(1.5rem,2.4vw,2rem)] font-semibold tracking-[-0.025em]">Is my answer saved?</h3>
                 <p className="mt-1 text-[16px] text-muted-foreground">Every answer gets a receipt, even offline.</p>
               </div>
               <Flow
@@ -75,11 +75,7 @@ export default function Home() {
                 ]}
               />
               <div className="mt-14 grid items-center gap-12 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:gap-20">
-                <ul className="divide-y divide-border lg:order-2">
-                  <Point title="Numbered revisions" />
-                  <Point title="Kept on the device when offline" />
-                  <Point title="Honest about the limits" />
-                </ul>
+                <Points className="lg:order-2" items={["Numbered revisions", "Kept on the device when offline", "Honest about the limits"]} />
                 <Reveal className="lg:order-1" delay={0.1}><ReceiptDemo /></Reveal>
               </div>
             </div>
@@ -89,7 +85,8 @@ export default function Home() {
         <section id="integrity" aria-labelledby="integrity-title" className="scroll-mt-16 border-y border-border bg-band py-24 md:py-32">
           <div className={WRAP}>
             <Reveal className="text-center">
-              <SectionTitle id="integrity-title" className="mx-auto">Who decides what an observation means? <span className="text-primary">A person.</span></SectionTitle>
+              <Eyebrow className="mb-5">Integrity</Eyebrow>
+              <SectionTitle id="integrity-title" className="mx-auto">Who decides what an observation means? <span className="relative whitespace-nowrap text-primary">A person.<Squiggle className="absolute -bottom-3 left-0 h-4 w-full" color="var(--sun)" /></span></SectionTitle>
               <Lede className="mx-auto">
                 Fairmark notes only what the candidate was told about at the start: leaving the page, exiting full screen,
                 blocked pastes, dropped connections. It groups them into incidents with a plain explanation, and a person
@@ -113,6 +110,7 @@ export default function Home() {
         <section id="roles" aria-labelledby="roles-title" className="scroll-mt-16 border-t border-border py-24 md:py-32">
           <div className={WRAP}>
             <Reveal className="text-center">
+              <Eyebrow className="mb-5">Roles</Eyebrow>
               <SectionTitle id="roles-title" className="mx-auto">One platform, three roles.</SectionTitle>
               <Lede className="mx-auto">Each role sees only what it needs. Every permission is checked on the server, not just hidden in the interface.</Lede>
             </Reveal>
@@ -124,6 +122,7 @@ export default function Home() {
           <div className={WRAP}>
             <div className="grid items-end gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
               <div>
+                <Eyebrow className="mb-5">Features</Eyebrow>
                 <SectionTitle id="features-title">And the details that make it work.</SectionTitle>
                 <Lede>
                   Every published result carries a random verification code and a QR code. Anyone holding the PDF can check

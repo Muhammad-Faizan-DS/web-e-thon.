@@ -1,6 +1,5 @@
 "use client";
 import * as React from "react";
-import { ChevronRight } from "lucide-react";
 import { MotionConfig, motion, useInView, useScroll, useTransform } from "motion/react";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +21,7 @@ const FADE_T = { duration: CYCLE, times: [0, 0.05, MOVE - 0.03, MOVE + 0.05, 1],
 
 /**
  * A picture-first workflow path, like a transit map: round stops with a pictogram and a few words,
- * joined by one line read left to right. As it scrolls into view the line fills, the stops pop in one
+ * joined by one line read left to right. Stops are drawn like the journey's: mint fields, the takeaway a filled sticker. As it scrolls into view the line fills, the stops pop in one
  * after another and a dot travels the route; the takeaway stop (filled emerald) pulses when the dot
  * reaches it, and the "never" stop gets slashed out. Reduced motion: the finished diagram, no movement.
  */
@@ -52,12 +51,6 @@ export function Flow({ nodes, label, className }: { nodes: FlowNode[]; label: st
               transition={inView ? { left: MOVE_T, opacity: FADE_T } : { duration: 0.2 }}
             />
           </div>
-          {/* direction marks between stops */}
-          {nodes.slice(0, -1).map((_, i) => (
-            <span key={i} aria-hidden className="pointer-events-none absolute top-7 z-[5] grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-background text-muted-foreground sm:top-8 lg:top-9" style={{ left: `${((i + 1) / n) * 100}%` }}>
-              <ChevronRight className="size-3.5" />
-            </span>
-          ))}
 
           {nodes.map((x, i) => (
             <motion.li
@@ -72,9 +65,10 @@ export function Flow({ nodes, label, className }: { nodes: FlowNode[]; label: st
                 aria-hidden
                 className={cn(
                   "relative grid size-14 place-items-center rounded-full border-2 sm:size-16 lg:size-[4.5rem] [&_svg]:size-7 sm:[&_svg]:size-8",
-                  x.tone === "brand" && "border-primary bg-primary text-primary-foreground [--pg-accent:currentColor]",
-                  x.tone === "no" && "border-dashed border-border-strong bg-background text-muted-foreground [--pg-accent:currentColor]",
-                  (!x.tone || x.tone === "plain") && "border-border-strong bg-surface text-foreground [--pg-accent:var(--primary)]",
+                  // the same stops as the journey above: a mint field, the takeaway filled as a sticker, the "never" in coral
+                  x.tone === "brand" && "sticker-chip bg-[var(--mint)] text-[#14161a] [--pg-accent:currentColor]",
+                  x.tone === "no" && "tone-coral border-[color-mix(in_oklab,var(--tone)_60%,transparent)] bg-[var(--tone-soft)] text-[var(--tone-ink)] [--pg-accent:currentColor]",
+                  (!x.tone || x.tone === "plain") && "tone-mint border-[color-mix(in_oklab,var(--tone)_60%,transparent)] bg-[var(--tone-soft)] text-[var(--tone-ink)] [--pg-accent:var(--tone-ink)]",
                 )}
               >
                 {x.icon}
@@ -88,7 +82,7 @@ export function Flow({ nodes, label, className }: { nodes: FlowNode[]; label: st
                 )}
                 {x.tone === "no" && (
                   <motion.span
-                    className="absolute top-1/2 left-1/2 h-[2.5px] w-[84%] rounded-full bg-danger"
+                    className="absolute top-1/2 left-1/2 h-[3px] w-[84%] rounded-full bg-[var(--coral-ink)]"
                     style={{ x: "-50%", y: "-50%", rotate: -45 }}
                     initial={{ scaleX: 0 }}
                     whileInView={{ scaleX: 1 }}
@@ -97,7 +91,7 @@ export function Flow({ nodes, label, className }: { nodes: FlowNode[]; label: st
                   />
                 )}
               </span>
-              <span className={cn("mt-3.5 text-[13px] leading-tight font-medium text-balance sm:text-[15px] lg:text-[16px]", x.tone === "no" && "text-muted-foreground line-through decoration-danger decoration-2", x.tone === "brand" && "font-semibold")}>
+              <span className={cn("mt-3.5 text-[13px] leading-tight font-medium text-balance sm:text-[15px] lg:text-[16px]", x.tone === "no" && "text-muted-foreground line-through decoration-[var(--coral)] decoration-2", x.tone === "brand" && "font-semibold")}>
                 {x.label}
               </span>
               {x.tone === "no" && <span className="sr-only"> (never happens)</span>}

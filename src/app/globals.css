@@ -271,6 +271,25 @@
   .tone-lilac { --tone: var(--lilac); --tone-soft: var(--lilac-soft); --tone-ink: var(--lilac-ink); }
 
   /* ---- homepage ---- */
+  /* Sticker surfaces: the hero button and journey stops' ink outline and hard shadow, for cards and chips below them.
+     In dark the ink line would vanish into the page, so the outline uses the strong border and the shadow goes soft. */
+  .sticker-card {
+    border-radius: 22px;
+    border: 2px solid var(--sticker-line);
+    background: var(--surface);
+    box-shadow: var(--pop-shadow);
+  }
+  .sticker-chip {
+    border: 2px solid var(--sticker-line);
+    box-shadow: var(--pop-shadow-sm);
+  }
+  .dark .sticker-card, .dark .sticker-chip { border-color: var(--border-strong); }
+  /* A colour field: the tone's pastel behind content, for groups of facts. */
+  .tone-field {
+    border-radius: 22px;
+    background: var(--tone-soft);
+    color: var(--foreground);
+  }
   .display {
     font-family: var(--font-poppins), system-ui, sans-serif;
     font-weight: 600;

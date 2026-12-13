@@ -100,8 +100,8 @@ export function ReceiptDemo() {
           className="group inline-flex min-h-11 items-center gap-3 rounded-[6px] px-1 text-[14px] font-medium"
         >
           Simulate a dropped connection
-          <span className={cn("relative h-6 w-11 rounded-full border border-border-strong transition-colors duration-200", online ? "bg-surface" : "bg-foreground")}>
-            <span className={cn("absolute top-[3px] size-4 rounded-full transition-[left,background-color] duration-200 ease-out", online ? "left-[3px] bg-foreground" : "left-[23px] bg-brand")} />
+          <span className={cn("sticker-chip relative h-7 w-12 rounded-full transition-colors duration-200", online ? "bg-surface" : "bg-[var(--coral)]")}>
+            <span className={cn("absolute top-[3px] size-[18px] rounded-full transition-[left,background-color] duration-200 ease-out", online ? "left-[3px] bg-foreground" : "left-[23px] bg-[#14161a]")} />
           </span>
         </button>
       </div>
@@ -112,7 +112,7 @@ export function ReceiptDemo() {
           {pending > 0 && (
             <motion.div
               aria-hidden
-              className="absolute inset-0 rounded-2xl border border-border-strong bg-[repeating-linear-gradient(135deg,var(--surface-2)_0_6px,var(--surface)_6px_12px)] "
+              className="absolute inset-0 rounded-[22px] border-2 border-border-strong bg-[repeating-linear-gradient(135deg,var(--surface-2)_0_6px,var(--surface)_6px_12px)] "
               initial={reduce ? { opacity: 0 } : { opacity: 0, x: 0, y: 0, rotate: 0 }}
               animate={reduce ? { opacity: 1, y: 30 } : { opacity: 1, x: 8, y: 30, rotate: 0.8 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, x: 0, y: 0, rotate: 0 }}
@@ -122,7 +122,7 @@ export function ReceiptDemo() {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="relative rounded-2xl border border-border bg-surface p-5  sm:p-6">
+        <div className="sticker-card relative p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-3">
             <label htmlFor="demo-answer" className="font-display text-[15px] font-semibold">
               Question 3 <span className="font-sans text-[13px] font-normal text-muted-foreground">· written · 5 marks</span>
@@ -144,10 +144,10 @@ export function ReceiptDemo() {
         </div>
       </div>
 
-      <ol aria-label="Receipts" className="mt-14 divide-y divide-border border-y border-border">
-        {rows.length === 0 && <li className="py-3 text-[14px] text-muted-foreground">No revisions saved yet in this demo.</li>}
+      <ol aria-label="Receipts" className="tone-field tone-mint mt-14 space-y-2 p-3">
+        {rows.length === 0 && <li className="rounded-xl px-3 py-2.5 text-[14px] text-[var(--tone-ink)]">Receipts appear here as you type. None yet.</li>}
         {rows.map((r, i) => (
-          <li key={r.rev} className={cn("grid grid-cols-[4.5rem_1fr_auto] items-baseline gap-3 py-2.5 text-[14px]", i > 0 && "text-muted-foreground")}>
+          <li key={r.rev} className={cn("grid grid-cols-[4.5rem_1fr_auto] items-baseline gap-3 rounded-xl bg-surface px-3 py-2.5 text-[14px]", i > 0 && "text-muted-foreground")}>
             <span className="font-mono text-[13px] tabular-nums">rev {r.rev}</span>
             <span>{r.state === "accepted" ? "Accepted by the server" : "Kept on this device"}</span>
             <span className="font-mono text-[12px] tabular-nums">{fmtTime(r.at)}</span>

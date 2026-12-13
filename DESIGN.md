@@ -26,6 +26,8 @@ Read this before changing any UI. `src/app/globals.css` holds the tokens; the si
 | `pop-shadow`, `pop-shadow-sm` | `4px 4px 0 ink` / `2px 2px 0 ink` | soft shadows | sticker depth |
 | `hero-bg` / `hero-fg` | `#0D6B4C` / white | `#0E2A20` / near-white | dashboard hero and sign-in panel |
 
+On the homepage, every section uses the same pieces as the hero: `.sticker-card` (22 px radius, ink outline, hard shadow; soft in dark) for demo cards and tiles, `.sticker-chip` for pills and buttons, `.tone-field` for a pastel colour field behind a group, numbered facts (01, 02, 03) instead of checkmark lists, and diagram stops drawn like the journey's (mint field, the takeaway as a filled sticker, the "never" in coral). No frosted glass, hairline lists or red slashes on grey.
+
 Use the helper classes `.tone-mint`, `.tone-sun`, `.tone-coral`, `.tone-sky`, `.tone-pink`, `.tone-lilac`: each sets `--tone`, `--tone-soft` and `--tone-ink`, so one component can be recoloured by class. Text on a bright fill is always `#14161A`.
 
 ## Type
