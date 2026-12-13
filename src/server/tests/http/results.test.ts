@@ -29,12 +29,18 @@ describe("Results: grading gates, disputes, publishing, analytics and exports", 
     const post = (route: string, data: object) => request(path + route, { cookie: candidate, method: "POST", data: { sessionId, ...data } });
     expect((await request(path + "/answers", { cookie: candidate, method: "PUT", data: { sessionId, answers: [{ qid, seq: 1, response: "It attracts objects with mass." }] } })).status).toBe(200);
     expect((await post("/events", { type: "paste_blocked", qid, chars: 31 })).status).toBe(200);
+    expect((await post("/events", { type: "text_inserted", qid, chars: 120 })).status).toBe(200);
     expect((await post("/submit", {})).status).toBe(200);
     await db.query("update exams set ends_at = now() - interval '1 second' where id = $1", [fixture.examId]);
     const publish = () => request(fixture.exam + "/results/publish", { cookie: examiner, method: "POST" });
     expectCode(await publish(), 409, "PUBLICATION_BLOCKED");
     const queue = await request(fixture.exam + "/grading", { cookie: examiner });
     expect(queue).toMatchObject({ status: 200, data: { blockers: { ungraded: 1, unreviewed: 1 } } });
+    // The written answer's activity shows the blocked paste and the large insert, by length only.
+    const activity = queue.data.attempts.flatMap((item: { questions: Array<{ blockedPastes: Array<{ type: string; meta: { chars: number } }> }> }) =>
+      item.questions.flatMap((answer) => answer.blockedPastes));
+    expect(activity.map(({ type, meta }: { type: string; meta: { chars: number } }) => [type, meta.chars]).sort())
+      .toEqual([["paste_blocked", 31], ["text_inserted", 120]]);
     const grade = (marks: number) => request("/api/answers/" + attemptId + "/" + qid + "/grade", { cookie: examiner, method: "PATCH", data: { marks, feedback: "Correct core idea." } });
     expectCode(await grade(4.25), 400, "MARKS_OUT_OF_RANGE");
     // Only the exam's own examiner can see the queue or grade it.

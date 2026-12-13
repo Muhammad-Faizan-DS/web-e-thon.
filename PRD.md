@@ -383,6 +383,7 @@ flowchart LR
   E3[window_blur] --> COR
   E4[paste_blocked / copy_blocked / context_menu] --> COR
   E5[camera: no_face / multi_face / out_of_frame] --> COR
+  E7[devtools / print / side panel / large insert / extra screen] --> COR
   E6[heartbeat_gap / offline / reconnect] --> COR
   COR{Correlate per attempt<br/>events within 60 s} --> INC[Incident card<br/>duration · question · events]
   INC --> PRI{Priority rules}
@@ -394,6 +395,7 @@ flowchart LR
 
 - **Prevention (client):** fullscreen required, questions hidden outside fullscreen, block contextmenu/copy/cut/paste/drop/`beforeinput insertFromPaste|insertFromDrop`, `user-select:none` on stems, `beforeunload` warning, watermark.
 - **Detection:** events above + `navigator.sendBeacon` on `pagehide`; every event stores `question_id`.
+- **Browser tools (13 Dec):** developer-tools shortcuts (F12, Ctrl+Shift+I/J/C, Cmd+Option+I/J/C, view source) and print (Ctrl+P, `beforeprint`) are blocked with a warning and logged as `devtools_blocked` / `print_blocked`; printing leaves the questions off the page. A panel docked beside the page (developer tools, or an AI side panel such as Gemini in Chrome) is noticed when the page loses 160+ px of width while the window does not (zoom factored out) and logged as `side_panel_open`. A written answer that grows by 40+ characters in one change while paste is blocked (autofill, an extension, a typing tool) is logged as `text_inserted` with its length only, and shows in the grading view next to blocked pastes. A desktop spanning several displays (`screen.isExtended`, Chrome/Edge) is logged as `extra_screen` at start. All are low-priority review signals, never automatic actions. Stated limit: a browser cannot see an AI panel's contents, an undocked developer-tools window or a second device.
 - **Mitigation:** per-candidate shuffle, sequential reveal, open limit, watermark, blueprint equivalence.
 - **Evidence:** correlated incidents, snapshots, edit timeline, collusion pairs, audit log.
 - **No numeric "cheating score". No auto deductions.**

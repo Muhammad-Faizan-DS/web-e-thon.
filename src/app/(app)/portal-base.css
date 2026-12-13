@@ -323,3 +323,5 @@
 :where(.portal-root) .side-nav a span{white-space:nowrap}
 }
 }
+/* Printing the exam is noted, and the questions are left off the page. */
+@media print{:where(.portal-root) .exam-shell .layout,:where(.portal-root) .exam-shell .exam-watermark{display:none!important}}

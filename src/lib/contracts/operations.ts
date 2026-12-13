@@ -45,7 +45,9 @@ export type WorkspacePreferences = z.infer<typeof workspacePrefs>;
 
 export const integrityType = z.enum(["fullscreen_exit", "visibility_hidden", "window_blur", "return", "paste_blocked", "tab_shortcut_blocked",
   "copy_blocked", "cut_blocked", "contextmenu_blocked", "drop_blocked", "page_hidden", "camera_no_face",
-  "camera_multiple_faces", "camera_out_of_frame", "camera_return"]);
+  "camera_multiple_faces", "camera_out_of_frame", "camera_return",
+  // Developer tools and print shortcuts, a panel opening beside the page, a large insert without a paste, a second screen.
+  "devtools_blocked", "print_blocked", "side_panel_open", "text_inserted", "extra_screen"]);
 export const eventInput = mutateAttempt.extend({
   type: integrityType,
   qid: id.optional(),

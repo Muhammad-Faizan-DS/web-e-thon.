@@ -268,7 +268,13 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
           <div className="exam-split" data-layout={prefs.data?.layout}>
             <div className="stem"><p>{question.text}</p><small>{plural(question.marks, "mark")}</small></div>
             <fieldset disabled={blocked || question.locked}><legend>Your answer</legend>
-              {question.type === "written" ? <label>Written response<textarea value={typeof answer === "string" ? answer : ""} onChange={(event) => setResponse(event.target.value)} maxLength={24_000} /></label>
+              {question.type === "written" ? <label>Written response<textarea value={typeof answer === "string" ? answer : ""} onChange={(event) => {
+                const before = typeof answer === "string" ? answer.length : 0;
+                // Typing adds a few characters at a time. A large block arriving at once, with paste blocked, came from
+                // autofill, an extension or a typing tool: only its length is noted, never the text.
+                if (!allowPaste && event.target.value.length - before >= 40) void signal("text_inserted", { chars: event.target.value.length - before });
+                setResponse(event.target.value);
+              }} maxLength={24_000} /></label>
                 : <div className="option-list">{question.options.map(({ id, text }, index) => <label className="check answer" key={id}>
                   <input type={question.type === "multi" ? "checkbox" : "radio"} name="choice" checked={Array.isArray(answer) ? answer.includes(id) : answer === id}
                     onChange={() => option(id)} /><span>{index + 1}. {text}</span></label>)}</div>}

@@ -109,9 +109,10 @@ export async function gradingQueue(examinerId: string, examId: string) {
       .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), expiredBy(new Date())));
     const rows = await examSubmissions(tx, exam.id);
     const papers = groupPapers(await paperRows(tx, rows.map(({ attempt }) => attempt.id)));
-    const evidence = await tx.select({ attemptId: integrityEvents.attemptId, qid: integrityEvents.questionId, at: integrityEvents.at, meta: integrityEvents.meta })
+    // Blocked pastes and large inserts without a paste sit beside each written answer's edit timeline.
+    const evidence = await tx.select({ attemptId: integrityEvents.attemptId, qid: integrityEvents.questionId, at: integrityEvents.at, meta: integrityEvents.meta, type: integrityEvents.type })
       .from(integrityEvents).innerJoin(attempts, eq(integrityEvents.attemptId, attempts.id)).where(and(
-        eq(attempts.examId, exam.id), eq(attempts.isSandbox, false), eq(integrityEvents.type, "paste_blocked"))).limit(2_000);
+        eq(attempts.examId, exam.id), eq(attempts.isSandbox, false), inArray(integrityEvents.type, ["paste_blocked", "text_inserted"]))).limit(2_000);
     const pastes = new Map<string, typeof evidence>();
     for (const item of evidence) {
       const key = item.attemptId + "/" + item.qid;

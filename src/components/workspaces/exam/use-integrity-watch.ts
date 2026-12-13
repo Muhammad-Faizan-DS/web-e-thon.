@@ -20,7 +20,8 @@ type Options = {
  * Watches the candidate while the exam runs (PRD §9). Leaving fullscreen, hiding the tab or leaving the window is
  * reported and starts a 20-second countdown; in review and strict modes, still being away at zero asks the server to
  * apply the mode's rule (a pause, or voiding for review). The server checks the time itself. Tab shortcuts are blocked
- * with a warning, and closing the tab asks for confirmation.
+ * with a warning, and closing the tab asks for confirmation. Developer tools, printing, a docked side panel and a second
+ * screen are noted for review only.
  */
 export function useIntegrityWatch({ active, fullscreenRequired, api, token, activeQuestion, signal, currentTime, heartbeat, apply, updateError }: Options) {
   const [away, setAwayState] = useState<Away | null>(null);
@@ -97,6 +98,16 @@ export function useIntegrityWatch({ active, fullscreenRequired, api, token, acti
     const shortcut = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
       const mod = event.ctrlKey || event.metaKey;
+      // Developer tools (F12, Ctrl+Shift+I/J/C, Cmd+Option+I/J/C, view source) and printing are blocked and noted too.
+      const devtools = key === "f12" || (event.ctrlKey && event.shiftKey && ["i", "j", "c"].includes(key))
+        || (event.metaKey && event.altKey && ["i", "j", "c", "u"].includes(key)) || (mod && key === "u");
+      if (devtools || (mod && key === "p")) {
+        event.preventDefault();
+        event.stopPropagation();
+        setTabWarning(devtools ? "You tried to open developer tools." : "You tried to print the exam.");
+        if (Date.now() - lastShortcut.current > 2_000) { lastShortcut.current = Date.now(); void signal(devtools ? "devtools_blocked" : "print_blocked"); }
+        return;
+      }
       const attempted = mod && (key === "t" || key === "n") ? "open a new tab or window"
         : mod && key === "w" ? "close the exam tab"
         : (mod && (key === "tab" || key === "pageup" || key === "pagedown" || /^[1-9]$/.test(key))) || (event.altKey && key === "tab") ? "switch to another tab or window"
@@ -117,6 +128,28 @@ export function useIntegrityWatch({ active, fullscreenRequired, api, token, acti
       window.removeEventListener("beforeunload", leaving);
       keyboard?.unlock?.();
     };
+  }, [active, signal]);
+
+  // Things a page cannot block but can notice. Each is noted once per occurrence for a person to review.
+  useEffect(() => {
+    if (!active) return;
+    // A second screen: Chrome and Edge say whether the desktop spans several displays.
+    if ((window.screen as Screen & { isExtended?: boolean }).isExtended) void signal("extra_screen");
+    // A panel docked beside the page (developer tools, an AI side panel such as Gemini in Chrome) takes width from the page
+    // while the window stays the same size. Zoom changes are factored out through devicePixelRatio.
+    const baseRatio = window.devicePixelRatio;
+    const chrome = () => window.outerWidth - window.innerWidth * (window.devicePixelRatio / baseRatio);
+    const baseline = chrome();
+    let panelOpen = false;
+    const resized = () => {
+      const open = chrome() - baseline > 160;
+      if (open && !panelOpen) void signal("side_panel_open");
+      panelOpen = open;
+    };
+    const print = () => void signal("print_blocked");
+    window.addEventListener("resize", resized);
+    window.addEventListener("beforeprint", print);
+    return () => { window.removeEventListener("resize", resized); window.removeEventListener("beforeprint", print); };
   }, [active, signal]);
 
   return { away, setAway, tabWarning, setTabWarning };

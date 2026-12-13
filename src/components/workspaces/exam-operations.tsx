@@ -11,7 +11,7 @@ type Grading = {
   blockers: { ungraded: number; unreviewed: number; inProgress: number; pendingRequests: number };
   attempts: Array<{ id: string; candidate: string; score: number | null; questions: Array<{
     qid: string; position: number; type: string; text: string; marks: number; response: string | string[] | null; awarded: number | null;
-    feedback: string | null; editTimeline?: Array<{ at: string; chars: number }>; blockedPastes: Array<{ at: string; meta?: { chars?: number } }>;
+    feedback: string | null; editTimeline?: Array<{ at: string; chars: number }>; blockedPastes: Array<{ at: string; type?: string; meta?: { chars?: number } }>;
   }> }>;
 };
 export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () => Promise<void> }) {
@@ -31,7 +31,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
           <p>{Array.isArray(item.response) ? item.response.join(", ") : item.response ?? "Unanswered"}</p><p>Awarded {item.awarded ?? "pending"} / {item.marks}</p>
           {item.type === "written" && <details><summary>Answer activity</summary>
             <DataTable headers={["Time", "Characters", "Activity"]} rows={[...(item.editTimeline ?? []).map((line) => [formatDate(line.at), line.chars, "Saved"]),
-              ...item.blockedPastes.map((line) => [formatDate(line.at), line.meta?.chars ?? "—", "Paste blocked"])]} /></details>}
+              ...item.blockedPastes.map((line) => [formatDate(line.at), line.meta?.chars ?? "—", line.type === "text_inserted" ? "Large insert without paste" : "Paste blocked"])]} /></details>}
           {(data.published || item.type === "written") && <form className="compact" onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);

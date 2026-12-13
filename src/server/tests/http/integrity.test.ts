@@ -123,6 +123,12 @@ describe("Integrity: review and strict modes, re-attempt requests and the camera
     const frame = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x00, 0xff, 0xd9]).toString("base64");
     expectCode(await signal("paste_blocked", { frames: [frame, frame, frame] }), 400, "INVALID_SIGNAL");
     expect(await signal("paste_blocked", { qid, chars: 12 })).toMatchObject({ status: 200, data: { accepted: true } });
+    // Developer tools, printing, a side panel, a large insert and a second screen are noted for review, never acted on.
+    for (const type of ["devtools_blocked", "print_blocked", "side_panel_open", "extra_screen"]) {
+      expect(await signal(type), type).toMatchObject({ status: 200, data: { accepted: true } });
+    }
+    expect(await signal("text_inserted", { qid, chars: 180 })).toMatchObject({ status: 200, data: { accepted: true } });
+    expect((await row()).pending).toBeNull();
 
     // Leaving starts the 20-second grace; coming back inside it clears the pending departure.
     expectCode(await explain("I have nothing to explain yet."), 409, "NO_REVIEW_HOLD");

@@ -104,7 +104,7 @@ export function ExamAlerts({ attempt, away, tabWarning, fullscreenRequired, now,
       <span className="exam-alert-icon" aria-hidden="true"><AppWindow size={34} /></span>
       <p className="eyebrow">Blocked during the exam</p>
       <h2 id="exam-alert-title">{tabWarning}</h2>
-      <p id="exam-alert-body">Other tabs and windows are off-limits until you submit. This attempt is noted for your examiner.</p>
+      <p id="exam-alert-body">Other tabs, windows and browser tools are off-limits until you submit. This attempt is noted for your examiner.</p>
       <button className="primary" autoFocus onClick={onCloseTab}>Back to my exam</button>
     </section>}
   </div>;

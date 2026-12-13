@@ -146,7 +146,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 | --- | --- |
 | **5.3 Failure-resilient** *(primary)* | Server-owned deadline, IndexedDB pending-save queue with per-question sequence numbers, heartbeat every 15 s, server-measured gaps, examiner-granted capped time credit, session takeover on another desktop, lazy finalization and idempotent submit. A candidate can never grant themselves time. |
 | **5.2 Fairness of randomized papers** *(secondary)* | Exams define a blueprint (count per topic × difficulty). Each paper draws randomly *within* each cell, seeded by the candidate's activation key: same key, same paper; different keys, different but equally difficult papers. |
-| **5.1 Integrity in the AI era** | An explainable integrity engine: fullscreen, visibility, focus, paste and optional camera signals are correlated into incidents with a priority and the question they happened on. An examiner marks each one *Cleared* or *Confirmed*. |
+| **5.1 Integrity in the AI era** | An explainable integrity engine: fullscreen, visibility, focus, paste and optional camera signals are correlated (with developer tools, print, side-panel, large-insert and second-screen signals) into incidents with a priority and the question they happened on. An examiner marks each one *Cleared* or *Confirmed*. |
 
 ## 🧰 Tech stack
 
