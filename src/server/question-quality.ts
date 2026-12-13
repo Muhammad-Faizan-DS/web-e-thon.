@@ -33,6 +33,9 @@ export function templateKey(text: string) {
     .replace(/[^a-z#'…]+/g, " ").trim();
 }
 
+/** Share of meaningful words two options have in common (0–1), for spotting look-alike options. */
+export const optionOverlap = (a: string, b: string) => similarity(contentWords(a), contentWords(b));
+
 function similarity(a: Set<string>, b: Set<string>) {
   if (!a.size || !b.size) return 0;
   let shared = 0;

@@ -7,6 +7,7 @@ import { database } from "./database";
 import { fail } from "./errors";
 import { importIntoSection } from "./sections";
 import { fitMaterial, readMaterial } from "./source-material";
+import { optionOverlap, questionIssues } from "./question-quality";
 
 /**
  * Topic → multiple-choice questions with Groq's free API (PRD §24.7). Optional: without GROQ_API_KEY the feature is off.
@@ -50,12 +51,13 @@ const DIFFICULTY = { 1: "easy (recall and recognition)", 2: "medium (apply a con
 export function buildPrompt(input: GenerateInput, material?: SourceText) {
   const system = [
     "You write multiple-choice exam questions for teachers. Reply with JSON only, in this shape:",
-    '{"questions":[{"question":"...","correct":"the one right answer","wrong":["wrong 1","wrong 2","wrong 3"]}]}',
+    '{"questions":[{"question":"...","correct":"the one right answer","wrong":["wrong 1","wrong 2","wrong 3","wrong 4","wrong 5"]}]}',
     "Rules for every question:",
-    "- Exactly one correct answer and exactly three wrong answers.",
+    "- Exactly one correct answer and five different wrong answers. Three of them will be used.",
     "- Keep answers short: a phrase of at most 12 words, not a full explanation. Put detail in the question, not the answers.",
     "- Write the correct answer first, then make each wrong answer the same kind of phrase with about the same number of words.",
-    "- The correct answer must NOT be the longest. At least one wrong answer must be longer than the correct answer.",
+    "- The correct answer must NOT be the longest. At least two wrong answers must be longer than the correct answer.",
+    "- Each wrong answer is a different idea, not the same phrase with small changes.",
     "- Do not add a reason or qualifier (\"because...\", \"which...\") only to the correct answer.",
     "- Wrong answers are believable mistakes a student who half-knows the topic would make, never obviously silly.",
     "- Do not repeat words from the question only in the correct answer.",
@@ -102,26 +104,63 @@ export function toQuestions(raw: unknown, input: GenerateInput, random = Math.ra
   const valid: Array<{ row: number; question: QuestionInput; source?: string }> = [];
   const errors: Array<{ row: number; message: string }> = [];
   const seen = new Set<string>();
+  const pools = new Map<number, string[]>();
   parsed.data.questions.slice(0, input.count).forEach((item, index) => {
     const row = index + 1;
     const correct = clean(item.correct);
-    const wrong = [...new Set(item.wrong.map(clean).filter((text) => text && text.toLowerCase() !== correct.toLowerCase()))].slice(0, 3);
+    const pool = distractors(correct, item.wrong);
     const text = item.question.trim();
-    if (!text || !correct || wrong.length < 3) {
+    if (!text || !correct || pool.length < 3) {
       errors.push({ row, message: "Skipped: the AI did not give one right answer and three different wrong answers." });
       return;
     }
     if (seen.has(text.toLowerCase())) { errors.push({ row, message: "Skipped: a repeat of an earlier question." }); return; }
     seen.add(text.toLowerCase());
-    const options = shuffle([{ text: correct, isCorrect: true }, ...wrong.map((option) => ({ text: option, isCorrect: false }))], random)
-      .map((option, i) => ({ id: "abcd"[i], ...option }));
+    const options = pickOptions(text, correct, pool, random);
     const result = questionInput.safeParse({ type: "single", text, topic: (label || "Generated").slice(0, 100), difficulty: input.difficulty, marks: input.marks, options });
     const source = item.source?.trim().replace(/^\[|\]$/g, "").slice(0, 60) || undefined;
-    if (result.success) valid.push({ row, question: result.data, ...source && { source } });
+    if (result.success) { valid.push({ row, question: result.data, ...source && { source } }); pools.set(row, pool); }
     else errors.push({ row, message: "Skipped: " + result.error.issues.map((issue) => issue.message).join("; ") });
   });
   if (valid.length === 0 && errors.length === 0) fail(502, "GENERATOR_FAILED", "The AI returned no questions. Try again.");
-  return { valid, errors };
+  return { valid, errors, pools };
+}
+
+/** Distinct wrong answers: cleaned, not the right answer, not a near-copy of it. At most eight are kept. */
+function distractors(correct: string, wrong: string[]) {
+  const out: string[] = [];
+  for (const text of wrong.map(clean)) {
+    if (!text || text.length > 300 || text.toLowerCase() === correct.toLowerCase() || optionOverlap(text, correct) >= 0.8) continue;
+    if (out.some((kept) => kept.toLowerCase() === text.toLowerCase())) continue;
+    out.push(text);
+  }
+  return out.slice(0, 8);
+}
+
+/**
+ * Chooses the three wrong answers that hide the right one best, by the question checker's own rules: no option that
+ * gives the answer away (longest, echo, absolutes, look-alikes), wrong answers that are not near-copies of each other,
+ * and lengths close to the right answer's, with the right answer not the longest. Then shuffles all four.
+ */
+export function pickOptions(text: string, correct: string, pool: string[], random = Math.random) {
+  const n = optionLength(correct);
+  let best: { score: number; wrong: string[] } | undefined;
+  for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) for (let k = j + 1; k < pool.length; k++) {
+    const wrong = [pool[i], pool[j], pool[k]];
+    const lengths = wrong.map(optionLength);
+    const options = [{ id: "a", text: correct, isCorrect: true }, ...wrong.map((option, index) => ({ id: "bcd"[index], text: option, isCorrect: false }))];
+    let score = questionIssues({ id: "x", text, type: "single", options }).length * 100;
+    if (n > Math.max(...lengths)) score += 60; // the "pick the longest" trick would work
+    if (n < Math.min(...lengths) && Math.min(...lengths) > n * 1.5) score += 15; // or "pick the shortest"
+    if (lengths.filter((value) => value >= n * 0.85).length < 2) score += 25; // the right answer is one of few detailed options
+    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) if (optionOverlap(wrong[a], wrong[b]) >= 0.5) score += 40; // look-alike wrong answers
+    score += lengths.reduce((sum, value) => sum + Math.abs(value - n), 0) / Math.max(n, 1) * 5;
+    score += (i + j + k) * 0.01; // prefer the AI's own first choices on ties
+    if (!best || score < best.score) best = { score, wrong };
+  }
+  const wrong = best?.wrong ?? pool.slice(0, 3);
+  return shuffle([{ text: correct, isCorrect: true }, ...wrong.map((option) => ({ text: option, isCorrect: false }))], random)
+    .map((option, i) => ({ id: "abcd"[i], ...option }));
 }
 
 /**
@@ -219,63 +258,50 @@ export const rightIsLongest = (question: QuestionInput) => {
 const repairReply = z.object({ fixes: z.array(z.object({ id: z.coerce.number(), wrong: z.array(z.string()) }).passthrough()) });
 
 /**
- * Second pass for questions where the right answer is the longest option. Only the wrong answers are rewritten, to
- * character counts the server works out, so the right answer (and which option is right) never changes. A rewrite is
- * kept only if the right answer is then no longer the longest; what is still lopsided gets one more round, told how
- * short it fell. Anything left keeps its original options and the question checker flags it.
+ * Follow-up for questions where, even after choosing from the AI's spare wrong answers, the right answer is still the
+ * longest. The AI is asked once for more wrong answers, written naturally and a little longer than the right answer;
+ * the server then chooses again from all of them. The right answer is never changed. If nothing better comes back the
+ * question keeps its options and the question checker flags it.
  */
-export async function rebalance(drafts: Draft[], key: string, fetcher: typeof fetch, random = Math.random, rounds = 2) {
-  let current = drafts;
-  let rebalanced = 0;
-  const lastTry = new Map<number, number[]>();
-  for (let round = 0; round < rounds; round++) {
-    const lopsided = current.filter(({ question }) => rightIsLongest(question));
-    if (!lopsided.length) break;
-    const items = lopsided.map(({ row, question }) => {
-      const correct = question.options.find((option) => option.isCorrect)!.text;
-      const n = optionLength(correct);
-      const targets = [n + 12, n + 6, Math.max(n - 4, 3)];
-      const before = lastTry.get(row);
-      return { id: row, question: question.text, correct, correctCharacters: n, wrong: question.options.filter((option) => !option.isCorrect).map((option) => option.text),
-        writeWrongAnswersWithCharacters: targets, ...before && { previousAttemptWasTooShort: before } };
-    });
-    const system = [
-      "You fix multiple-choice questions where the correct answer is the longest option, which lets students guess it.",
-      "For each item, rewrite ONLY the three wrong answers. Never change the question or the correct answer.",
-      "Each wrong answer must stay clearly wrong, be a believable mistake, and match the correct answer's grammar and style.",
-      "Write wrong answer number k with about writeWrongAnswersWithCharacters[k] characters (count every letter and space).",
-      "Lengthen by adding a plausible, specific detail (a place, a date, a mechanism, a named concept), never filler words.",
-      "If previousAttemptWasTooShort is given, those were the lengths you wrote last time: write clearly longer answers now.",
-      "Reuse some key words from the question in the wrong answers too, so they look as relevant as the correct one.",
-      'Reply with JSON only: {"fixes":[{"id":1,"wrong":["...","...","..."]}]}',
-    ].join("\n");
-    let reply: z.infer<typeof repairReply>;
-    try {
-      reply = repairReply.parse(await chat(key, system, JSON.stringify({ items }), fetcher));
-    } catch (error) {
-      // The batch is still useful: keep it as it is and let the checker flag what is left.
-      console.warn("Rebalancing generated questions failed", error instanceof Error ? error.message : error);
-      break;
-    }
-    const fixes = new Map(reply.fixes.map((fix) => [fix.id, fix.wrong]));
-    current = current.map((draft) => {
-      const wrongTexts = fixes.get(draft.row);
-      if (!wrongTexts || !rightIsLongest(draft.question)) return draft;
-      const correct = draft.question.options.find((option) => option.isCorrect)!.text;
-      const wrong = [...new Set(wrongTexts.map(clean).filter((text) => text && text.toLowerCase() !== correct.toLowerCase()))].slice(0, 3);
-      if (wrong.length < 3) return draft;
-      lastTry.set(draft.row, wrong.map(optionLength));
-      const options = shuffle([{ text: correct, isCorrect: true }, ...wrong.map((text) => ({ text, isCorrect: false }))], random)
-        .map((option, i) => ({ id: "abcd"[i], ...option }));
-      const fixed = questionInput.safeParse({ ...draft.question, options });
-      if (!fixed.success || rightIsLongest(fixed.data)) return draft;
-      rebalanced++;
-      return { ...draft, question: fixed.data };
-    });
+export async function rebalance(drafts: Draft[], pools: Map<number, string[]>, key: string, fetcher: typeof fetch, random = Math.random) {
+  const lopsided = drafts.filter(({ question }) => rightIsLongest(question));
+  if (!lopsided.length) return { drafts, rebalanced: 0 };
+  const items = lopsided.map(({ row, question }) => {
+    const correct = question.options.find((option) => option.isCorrect)!.text;
+    return { id: row, question: question.text, correct, correctLength: optionLength(correct), wrongSoFar: pools.get(row) ?? [] };
+  });
+  const system = [
+    "Some multiple-choice questions give the answer away because the correct answer is longer than every wrong answer.",
+    "For each item write four NEW wrong answers. Never change the question or the correct answer.",
+    "Each new wrong answer: clearly wrong, a believable mistake, a different idea from the others, same grammar and style as the correct answer,",
+    "and a little longer than the correct answer (correctLength is its number of characters). Make them longer with a real, specific detail.",
+    "Write complete, natural phrases: no filler, no dangling words at the end, no exclamation marks.",
+    'Reply with JSON only: {"fixes":[{"id":1,"wrong":["...","...","...","..."]}]}',
+  ].join("\n");
+  let reply: z.infer<typeof repairReply>;
+  try {
+    reply = repairReply.parse(await chat(key, system, JSON.stringify({ items }), fetcher));
+  } catch (error) {
+    // The batch is still useful: keep it as it is and let the checker flag what is left.
+    console.warn("Rebalancing generated questions failed", error instanceof Error ? error.message : error);
+    return { drafts, rebalanced: 0 };
   }
-  const left = current.filter(({ question }) => rightIsLongest(question)).length;
-  if (rebalanced || left) console.info("Rebalanced generated questions", { rebalanced, stillLongest: left, total: current.length });
-  return { drafts: current, rebalanced };
+  const fixes = new Map(reply.fixes.map((fix) => [fix.id, fix.wrong]));
+  let rebalanced = 0;
+  const next = drafts.map((draft) => {
+    const extra = fixes.get(draft.row);
+    if (!extra || !rightIsLongest(draft.question)) return draft;
+    const correct = draft.question.options.find((option) => option.isCorrect)!.text;
+    const pool = distractors(correct, [...pools.get(draft.row) ?? [], ...extra]);
+    if (pool.length < 3) return draft;
+    const fixed = questionInput.safeParse({ ...draft.question, options: pickOptions(draft.question.text, correct, pool, random) });
+    if (!fixed.success || rightIsLongest(fixed.data)) return draft;
+    rebalanced++;
+    return { ...draft, question: fixed.data };
+  });
+  const left = next.filter(({ question }) => rightIsLongest(question)).length;
+  console.info("Rebalanced generated questions", { asked: lopsided.length, rebalanced, stillLongest: left, total: next.length });
+  return { drafts: next, rebalanced };
 }
 
 /** Writes questions with Groq, then rebalances any whose right answer is the longest. The key never leaves the server. */
@@ -285,7 +311,7 @@ export async function generateQuestions(input: GenerateInput, fetcher: typeof fe
   const { system, user } = buildPrompt(input, material);
   const content = await chat(key, system, user, fetcher);
   const first = toQuestions(content, input, Math.random, input.topic || material?.name.replace(/\.[^.]+$/, ""));
-  const { drafts, rebalanced } = await rebalance(first.valid, key, fetcher);
+  const { drafts, rebalanced } = await rebalance(first.valid, first.pools, key, fetcher);
   return { valid: drafts, errors: first.errors, rebalanced };
 }
 

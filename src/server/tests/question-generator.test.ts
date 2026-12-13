@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors";
-import { buildPrompt, DEFAULT_MODEL, generateInput, generateQuestions, GROQ_URL, rebalance, resetModelChoice, rightIsLongest, toQuestions } from "../question-generator";
+import { buildPrompt, DEFAULT_MODEL, generateInput, generateQuestions, GROQ_URL, pickOptions, rebalance, resetModelChoice, rightIsLongest, toQuestions } from "../question-generator";
 
 const input = generateInput.parse({ topic: "Photosynthesis", level: "Grade 9", count: 3, difficulty: 2, marks: 2 });
 const reply = (questions: unknown) => ({ questions });
@@ -112,62 +112,75 @@ describe("AI question generator", () => {
     expect(asked).toEqual([DEFAULT_MODEL, "openai/gpt-oss-20b", "openai/gpt-oss-20b"]);
   });
 
-  describe("rebalancing answers so the longest option is not a giveaway", () => {
+  describe("hiding the right answer: choosing wrong answers and rebalancing", () => {
     const content = (value: unknown) => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+    const rightOf = (question: { options: Array<{ text: string; isCorrect: boolean }> }) => question.options.find((option) => option.isCorrect)!.text;
+    const wrongOf = (question: { options: Array<{ text: string; isCorrect: boolean }> }) => question.options.filter((option) => !option.isCorrect).map((option) => option.text).sort();
+
+    it("chooses, from five wrong answers, three that do not leave the right answer the longest", () => {
+      const options = pickOptions("Which enzyme fixes carbon dioxide in the Calvin cycle?", "RuBisCO in the stroma",
+        ["Lipase", "Amylase", "ATP synthase in the thylakoid membrane", "Pepsin", "Catalase in the peroxisome"]);
+      expect(options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
+      expect(options.filter((option) => option.isCorrect).map((option) => option.text)).toEqual(["RuBisCO in the stroma"]);
+      expect(wrongOf({ options })).toContain("ATP synthase in the thylakoid membrane");
+      expect(wrongOf({ options })).toContain("Catalase in the peroxisome");
+      expect(rightIsLongest({ type: "single", text: "", topic: "t", difficulty: 1, marks: 1, options })).toBe(false);
+    });
+
+    it("avoids wrong answers that are near-copies of each other", () => {
+      const options = pickOptions("What happened to southern tax revenue after the capital moved?", "It fell as trade shifted north",
+        ["Reduced tax revenue from southern provinces after the move", "Reduced tax revenue from southern provinces because of Delhi",
+          "It rose with new port duties at Surat", "It stayed level under the old zamindars", "It doubled after the land survey"]);
+      const wrong = wrongOf({ options });
+      expect(wrong.filter((text) => text.startsWith("Reduced tax revenue")).length).toBeLessThanOrEqual(1);
+    });
+
+    it("uses the spare wrong answers in toQuestions, so no follow-up is needed", () => {
+      const { valid, pools } = toQuestions(reply([{ question: "Which pigment absorbs light for photosynthesis?", correct: "Chlorophyll in the chloroplasts",
+        wrong: ["Keratin", "Melanin", "Haemoglobin carried inside red blood cells", "Carotene", "Anthocyanin stored in vacuoles"] }]), input);
+      expect(rightIsLongest(valid[0].question)).toBe(false);
+      expect(pools.get(1)).toHaveLength(5);
+    });
+
     const lopsided = () => toQuestions(reply([
       { question: "Which enzyme fixes carbon dioxide in the Calvin cycle?", correct: "RuBisCO, which attaches CO2 to ribulose bisphosphate", wrong: ["ATP synthase", "Amylase", "Lipase"] },
       { question: "Where does the Calvin cycle happen?", correct: "Stroma", wrong: ["Thylakoid membrane", "Nucleus", "Cell wall"] },
-    ]), input).valid;
+    ]), input);
 
-    it("rewrites only the wrong answers of lopsided questions and keeps the right answer", async () => {
-      const drafts = lopsided();
+    it("asks once for more wrong answers when every one is shorter, and keeps the right answer", async () => {
+      const { valid: drafts, pools } = lopsided();
       expect(drafts.map(({ question }) => rightIsLongest(question))).toEqual([true, false]);
-      let sent: { items: Array<{ id: number; correct: string; writeWrongAnswersWithCharacters: number[] }> } | undefined;
+      let sent: { items: Array<{ id: number; correct: string; correctLength: number; wrongSoFar: string[] }> } | undefined;
       const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
         sent = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
-        return content({ fixes: [{ id: 1, wrong: ["ATP synthase, which attaches phosphate to ADP in the stroma", "Amylase, which breaks starch into glucose in the stroma", "Lipase, which splits fats into glycerol"] }] });
+        return content({ fixes: [{ id: 1, wrong: ["ATP synthase, which attaches phosphate to ADP in the stroma", "Amylase, which breaks starch into glucose in the stroma",
+          "Lipase, which splits stored fats into glycerol and fatty acids", "Pepsin"] }] });
       }) as typeof fetch;
-      const result = await rebalance(drafts, "key", fetcher);
-      expect(sent?.items.map((item) => item.id)).toEqual([1]);
-      expect(sent?.items[0].writeWrongAnswersWithCharacters).toEqual([64, 58, 48]);
+      const result = await rebalance(drafts, pools, "key", fetcher);
+      expect(sent?.items).toEqual([expect.objectContaining({ id: 1, correctLength: 52, wrongSoFar: ["ATP synthase", "Amylase", "Lipase"] })]);
       expect(result.rebalanced).toBe(1);
       const fixed = result.drafts[0].question;
       expect(rightIsLongest(fixed)).toBe(false);
-      expect(fixed.options.filter((option) => option.isCorrect)).toEqual([expect.objectContaining({ text: "RuBisCO, which attaches CO2 to ribulose bisphosphate" })]);
-      expect(fixed.options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
+      expect(rightOf(fixed)).toBe("RuBisCO, which attaches CO2 to ribulose bisphosphate");
       expect(result.drafts[1]).toBe(drafts[1]);
     });
 
-    it("tries a second round, saying how short the first fell, and keeps the original if both fail", async () => {
-      const drafts = lopsided();
-      const asked: Array<{ previousAttemptWasTooShort?: number[] }> = [];
-      const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
-        asked.push(JSON.parse(JSON.parse(String(init?.body)).messages[1].content).items[0]);
-        return asked.length === 1
-          ? content({ fixes: [{ id: 1, wrong: ["ATP synthase", "Amylase", "Lipase enzyme"] }] })
-          : content({ fixes: [{ id: 1, wrong: ["ATP synthase, which attaches phosphate to ADP in the stroma", "Amylase, which breaks starch into glucose in the stroma", "Lipase, which splits fats"] }] });
-      }) as typeof fetch;
-      const result = await rebalance(drafts, "key", fetcher);
-      expect(asked).toHaveLength(2);
-      expect(asked[1].previousAttemptWasTooShort).toEqual([12, 7, 13]);
-      expect(result.rebalanced).toBe(1);
-    });
-
-    it("keeps the original when the rewrite still gives the answer away, repeats it, or the call fails", async () => {
-      const drafts = lopsided();
-      const tooShort = (async () => content({ fixes: [{ id: 1, wrong: ["ATP synthase", "Amylase", "Lipase enzyme"] }] })) as typeof fetch;
-      expect(await rebalance(drafts, "key", tooShort)).toMatchObject({ rebalanced: 0, drafts });
-      const copiesAnswer = (async () => content({ fixes: [{ id: 1, wrong: ["RuBisCO, which attaches CO2 to ribulose bisphosphate", "A much longer wrong answer about something else entirely", "Another long wrong answer that is not right at all"] }] })) as typeof fetch;
-      expect((await rebalance(drafts, "key", copiesAnswer)).rebalanced).toBe(0);
+    it("keeps the original when the new answers do not help, copy the answer, or the call fails", async () => {
+      const { valid: drafts, pools } = lopsided();
+      const tooShort = (async () => content({ fixes: [{ id: 1, wrong: ["Pepsin", "Catalase", "Lipase enzyme", "Trypsin"] }] })) as typeof fetch;
+      expect(await rebalance(drafts, pools, "key", tooShort)).toMatchObject({ rebalanced: 0, drafts });
+      const copies = (async () => content({ fixes: [{ id: 1, wrong: ["RuBisCO, which attaches CO2 to ribulose bisphosphate", "RuBisCO which attaches CO2 to ribulose bisphosphate!"] }] })) as typeof fetch;
+      expect((await rebalance(drafts, pools, "key", copies)).rebalanced).toBe(0);
       const down = (async () => new Response("boom", { status: 500 })) as typeof fetch;
-      expect(await rebalance(drafts, "key", down)).toMatchObject({ rebalanced: 0, drafts });
+      expect(await rebalance(drafts, pools, "key", down)).toMatchObject({ rebalanced: 0, drafts });
     });
 
-    it("makes no second call when no question is lopsided", async () => {
+    it("makes no follow-up call when no question gives the answer away", async () => {
       let calls = 0;
       const fetcher = (async () => { calls++; return content({ fixes: [] }); }) as typeof fetch;
-      const drafts = lopsided().slice(1);
-      expect(await rebalance(drafts, "key", fetcher)).toEqual({ drafts, rebalanced: 0 });
+      const { valid, pools } = lopsided();
+      const drafts = valid.slice(1);
+      expect(await rebalance(drafts, pools, "key", fetcher)).toEqual({ drafts, rebalanced: 0 });
       expect(calls).toBe(0);
     });
 
