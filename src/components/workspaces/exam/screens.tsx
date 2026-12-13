@@ -5,6 +5,7 @@ import { AppWindow, Ban, CloudCheck, Lock, Maximize, Sparkles } from "lucide-rea
 import { AWAY_GRACE_SECONDS, type AttemptState } from "@/lib/contracts/core";
 import { Heading } from "../common";
 import { VivaPrompt } from "../viva";
+import { ReceiptLink } from "../receipt";
 import { Confetti } from "@/components/fun/confetti";
 import { ResultMood } from "@/components/fun/result-mood";
 import { HourglassSticker, PlaneSticker, RocketSticker, ShieldSticker } from "@/components/fun/stickers";
@@ -59,6 +60,7 @@ export function FinishedScreen({ attempt, superseded, heading, attemptId, sandbo
       {attempt.submittedAt && <div><dt>Submitted</dt><dd>{new Date(attempt.submittedAt).toLocaleString()}</dd></div>}
       <div><dt>Questions answered</dt><dd>{attempt.palette.filter((item) => item.answered).length} of {attempt.totalQuestions}</dd></div>
       <div><dt>Signals for review</dt><dd>{plural(attempt.incidentCount, "incident")}</dd></div></dl>}
+    {!superseded && !sandbox && attempt.status !== "voided" && back.startsWith("/candidate") && <ReceiptLink attemptId={attemptId} />}
     {!superseded && !sandbox && attempt.status !== "voided" && back.startsWith("/candidate") && <VivaPrompt attemptId={attemptId} />}
     <div className="actions"><Link href={back} className="button primary">Back to my exams</Link>
       {attempt.result && !sandbox && <Link href="/candidate/results" className="button">View result details</Link>}</div>

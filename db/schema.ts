@@ -251,6 +251,21 @@ export const reports = pgTable("reports", {
   issuedAt: time("issued_at").notNull().defaultNow(),
 });
 
+/**
+ * The candidate's submission receipt: a fingerprint (SHA-256) of exactly what was submitted (each question's final
+ * answer and its saved revision), signed by the server. Recomputing it later shows whether anything has changed since.
+ */
+export const receipts = pgTable("receipts", {
+  attemptId: uuid("attempt_id").primaryKey().references(() => attempts.id),
+  /** Short, human-readable reference, e.g. FM-2Q8K-7HMX-C4TA. */
+  code: text("code").notNull().unique(),
+  digest: text("digest").notNull(),
+  signature: text("signature").notNull(),
+  answered: integer("answered").notNull(),
+  total: integer("total").notNull(),
+  issuedAt: time("issued_at").notNull().defaultNow(),
+});
+
 export const gradeNotices = pgTable("grade_notices", {
   id: uuid("id").primaryKey().defaultRandom(),
   attemptId: uuid("attempt_id").notNull().references(() => attempts.id),

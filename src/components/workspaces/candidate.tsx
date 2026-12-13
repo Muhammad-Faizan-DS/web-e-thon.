@@ -9,6 +9,7 @@ import { request, useAction, useResource } from "./client";
 import { AttemptWorkspace } from "./workspace";
 import { DisputesPanel } from "./disputes";
 import { VivaPanel } from "./viva";
+import { ReceiptPanel } from "./receipt";
 import { CandidateCourse, CandidateCourses, PastPaper } from "./courses";
 import { CameraGate, stopCamera } from "./camera";
 import { isDesktop } from "./device";
@@ -25,7 +26,7 @@ type Result = { id: string; title: string; score: number; totalMarks: number; pe
 }> };
 
 export function Candidate({ section, examId, attemptId, userId, name }: { section?: string; examId?: string; attemptId?: string; userId: string; name: string }) {
-  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva" && section !== "questions"
+  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva" && section !== "questions" && section !== "receipts"
     && section !== "courses" && section !== "papers";
   const exams = useResource<ExamBuckets>(relevant ? "/api/candidate/exams" : null, relevant ? 15_000 : undefined);
   const data = exams.data;
@@ -35,7 +36,7 @@ export function Candidate({ section, examId, attemptId, userId, name }: { sectio
     back="/candidate" allowPaste={exam.allowPaste} cameraRequired={exam.cameraCheck} title={exam.title} />;
 
   return <>
-    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "questions" ? <VivaPanel sessionId={attemptId} /> : section === "courses" ? (attemptId ? <CandidateCourse courseId={attemptId} /> : <CandidateCourses />)
+    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "questions" ? <VivaPanel sessionId={attemptId} /> : section === "receipts" ? <ReceiptPanel attemptId={attemptId} /> : section === "courses" ? (attemptId ? <CandidateCourse courseId={attemptId} /> : <CandidateCourses />)
       : section === "papers" ? <PastPaper paperId={attemptId} /> : section === "disputes" ? <DisputesPanel role="candidate" /> : section === "results" ? <Results /> : section === "settings" ? <Preferences /> :
       <><Feedback error={exams.error} pending={exams.pending} />
         {exam ? <ExamEntry exam={exam} path={path} userId={userId} available={Boolean(data?.available.some((item) => item.id === exam.id))} /> :
@@ -88,6 +89,8 @@ function ExamEntry({ exam, path, userId, available }: { exam: CandidateExam; pat
         {exam.requestStatus && <div><dt>Re-attempt request</dt><dd><Status value={exam.requestStatus} />{exam.requestReason && <p>{exam.requestReason}</p>}</dd></div>}</dl>
       {desktop === false && <p className="error">This exam can only be taken on a desktop or laptop computer.</p>}
       {desktop && reenter && <Link className="button primary" href={path + "/attempt?attempt=" + exam.attemptId}>Resume exam</Link>}
+      {exam.attemptId && ["submitted", "auto_submitted", "graded"].includes(exam.attemptStatus ?? "") &&
+        <p><Link className="button" href={`/candidate/receipts/${exam.attemptId}`}>View your submission receipt</Link></p>}
       {desktop && canStart && <form onSubmit={start}>
         <p>You have <strong>{Math.ceil(exam.availableSeconds / 60)} minutes</strong> available.{exam.integrityMode === "standard"
           ? " This is a practice exam: no activation key and no fullscreen requirement." : " Keep the exam in fullscreen and submit before time runs out."}</p>
@@ -112,7 +115,8 @@ function Results() {
         <div className="verify-box"><img src={result.qrDataUrl} alt={`QR code to verify ${result.title}`} width={112} height={112} />
           <small>Verification code</small><code>{result.verifyCode.slice(0, 10)}…</code>
           <a href={result.verifyUrl} target="_blank" rel="noreferrer">Open verify page</a>
-          <a className="button primary" href={"/api/reports/" + result.id + "/pdf"}>Download PDF</a></div></div>
+          <a className="button primary" href={"/api/reports/" + result.id + "/pdf"}>Download PDF</a>
+          <Link href={`/candidate/receipts/${result.id}`}>Submission receipt</Link></div></div>
         <DataTable headers={["#", "Question", "Marks", "Feedback"]} rows={result.questions.map((item) => [
           item.position, <span key="text" className="clamp">{item.text}</span>, item.awarded === null ? `— / ${item.marks}` : `${item.awarded} / ${item.marks}`,
           <div key="feedback">{item.feedback ?? "—"}{item.regradedAt && <small>Regraded {formatDate(item.regradedAt)}</small>}</div>,
