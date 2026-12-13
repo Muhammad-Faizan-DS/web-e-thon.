@@ -498,3 +498,31 @@
 @media (prefers-reduced-motion:reduce){:where(.portal-root) .course-card{transition:none}:where(.portal-root) .course-card:hover{transform:none}}
 @media print{:where(.portal-root) .past-paper{box-shadow:none;border:0;padding:0}:where(.portal-root) .exam-crumbs,:where(.portal-root) .side-nav{display:none!important}
   :where(.portal-root) .paper-options li[data-correct=true]{outline:1px solid currentColor}}
+
+/* Course practice: self-paced revision from papers released with answers. */
+:where(.portal-root) .course-practise{align-self:flex-start;margin-top:4px}
+:where(.portal-root) .practice-setup{display:grid;gap:14px}
+:where(.portal-root) .practice-setup p{margin:0}
+:where(.portal-root) .practice-row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end}
+:where(.portal-root) .practice-row>label{flex:1;min-width:240px}
+:where(.portal-root) .practice-sizes,:where(.portal-root) .practice-topic-pick{border:0;margin:0;padding:0;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+:where(.portal-root) .practice-sizes legend,:where(.portal-root) .practice-topic-pick legend{font-weight:600;margin-bottom:6px;padding:0;width:100%}
+:where(.portal-root) .practice-question{display:grid;gap:12px}
+:where(.portal-root) .practice-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.9rem;font-weight:600}
+:where(.portal-root) .practice-text{font-size:1.15rem;margin:0;white-space:pre-wrap;outline:none}
+:where(.portal-root) .practice-options{border:0;margin:0;padding:0;display:grid;gap:8px}
+:where(.portal-root) .practice-options legend{margin-bottom:6px;padding:0}
+:where(.portal-root) .practice-option{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-weight:500}
+:where(.portal-root) .practice-option input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+:where(.portal-root) .practice-option:has(input:checked){border-color:var(--accent)}
+:where(.portal-root) .practice-option:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+:where(.portal-root) .practice-option[data-state=right]{background:var(--primary-soft);border-color:var(--accent)}
+:where(.portal-root) .practice-option[data-state=wrong]{background:var(--danger-soft);border-color:var(--danger)}
+:where(.portal-root) .practice-options:disabled .practice-option{cursor:default}
+:where(.portal-root) .practice-wrong{margin-left:auto;font-size:.78rem;font-weight:700;color:var(--danger)}
+:where(.portal-root) .practice-verdict{min-height:1.4em;margin:8px 0 0;font-weight:700}
+:where(.portal-root) .practice-score{font-size:1.3rem;margin:0 0 8px}
+:where(.portal-root) .practice-topics{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;max-width:420px}
+:where(.portal-root) .practice-topics li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border)}
+:where(.portal-root) .practice-progress summary{cursor:pointer;font-weight:600}
+:where(.portal-root) .practice-progress[open]{display:grid;gap:8px}

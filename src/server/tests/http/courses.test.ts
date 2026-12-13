@@ -63,6 +63,11 @@ describe("Course hub: course pages and past papers", () => {
     expect(paper).toMatchObject({ status: 200, data: { paper: { note: "Good luck.", includeAnswers: false, hasCriteria: false }, questions: [expect.anything(), expect.anything()] } });
     expect(JSON.stringify(paper.data)).not.toMatch(/isCorrect|answerKey|criteria|modelAnswer/);
     expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: outsider }), 404, "PAPER_NOT_FOUND");
+    // Practice only uses papers released with answers: none yet.
+    const practice = (cookie: string) => request(`/api/candidate/courses/${courseId}/practice`, { cookie });
+    expect(await practice(member)).toMatchObject({ status: 200, data: { questions: [], papers: [] } });
+    expectCode(await practice(outsider), 404, "COURSE_NOT_FOUND");
+    expectCode(await practice(examiner), 403, "FORBIDDEN");
     expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: examiner }), 403, "FORBIDDEN");
 
     // Re-released with answers and criteria: now they show.
@@ -72,12 +77,16 @@ describe("Course hub: course pages and past papers", () => {
     expect((await request(`/api/candidate/courses/${courseId}`, { cookie: member })).data.papers[0]).toMatchObject({ hasCriteria: true });
     const byType = (type: string) => full.data.questions.find((question: { type: string }) => question.type === type);
     expect(byType("single").options).toEqual([{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }]);
+    const drill = await practice(member);
+    expect(drill.data).toMatchObject({ papers: [{ id: paperId, questions: 2 }], topics: [{ name: "Arithmetic", count: 2 }] });
+    expect(drill.data.questions.map((question: { type: string }) => question.type).sort()).toEqual(["single", "written"]);
     expect(byType("written").rubric).toMatchObject({ criteria: [{ label: "Counts on", points: 1 }, { label: "Explains", points: 1 }], modelAnswer: "Two and two more make four." });
 
     // Withdrawn papers disappear; the audit log has each step.
     expectCode(await request(`/api/courses/${courseId}/papers/${draft.examId}`, { cookie: other, method: "DELETE" }), 403, "FORBIDDEN");
     expect((await request(`/api/courses/${courseId}/papers/${draft.examId}`, { cookie: examiner, method: "DELETE" })).status).toBe(200);
     expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: member }), 404, "PAPER_NOT_FOUND");
+    expect((await practice(member)).data.questions).toEqual([]);
     const actions = (await db.query<{ action: string }>("select action from audit_log where actor_id = $1 and action like 'past_paper_%' and entity_id = $2",
       [identities.examiner, draft.examId])).rows.map((row) => row.action);
     expect(actions.sort()).toEqual(["past_paper_released", "past_paper_released", "past_paper_withdrawn"]);

@@ -78,7 +78,7 @@ export async function paperContent(db: Db, examId: string, include: { answers: b
     const question = row.snapshot;
     const rubric = latest.get(row.questionId);
     return {
-      number: index + 1, section: row.section, type: question.type, text: question.text, marks: question.marks, topic: question.topic,
+      id: row.questionId, number: index + 1, section: row.section, type: question.type, text: question.text, marks: question.marks, topic: question.topic,
       options: question.options.map((option) => include.answers ? { id: option.id, text: option.text, isCorrect: option.isCorrect } : { id: option.id, text: option.text }),
       ...include.rubrics && question.type === "written" && rubric ? { rubric: { criteria: rubric.criteria.map(({ label, points, guidance }) => ({ label, points, guidance })),
         modelAnswer: rubric.modelAnswer } } : {},
@@ -266,5 +266,40 @@ export function candidatePaper(candidateId: string, paperId: string) {
         instructions: exam.instructions, note: paper.note, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics, releasedAt: paper.releasedAt },
       questions,
     };
+  });
+}
+
+/**
+ * Course practice: the questions of the course's papers released **with answers**, for self-paced revision on the candidate's
+ * device. Nothing here is new to the candidate (every answer was already released), nothing is marked and nothing is stored.
+ * A question that appears on several papers is listed once, under the most recent paper. Written questions are included
+ * only when their paper was released with marking criteria and they have a model answer or criteria to compare with.
+ */
+export function coursePractice(candidateId: string, courseId: string) {
+  return guarded(async () => {
+    const db = database();
+    const { course } = await memberCourse(db, candidateId, courseId);
+    const list = await courseExams(db, course);
+    const papers = (await db.select().from(pastPapers).where(and(eq(pastPapers.courseId, course.id), eq(pastPapers.includeAnswers, true)))
+      .orderBy(desc(pastPapers.releasedAt))).filter((paper) => list.some((exam) => exam.id === paper.examId));
+    const seen = new Set<string>();
+    const sources = [];
+    const questions = [];
+    for (const paper of papers) {
+      const title = list.find((exam) => exam.id === paper.examId)!.title;
+      let count = 0;
+      for (const question of await paperContent(db, paper.examId, { answers: true, rubrics: paper.includeRubrics })) {
+        if (seen.has(question.id)) continue;
+        if (question.type === "written" ? !question.rubric : !question.options.some((option) => option.isCorrect)) continue;
+        seen.add(question.id);
+        count++;
+        questions.push({ id: question.id, paperId: paper.id, paper: title, topic: question.topic?.trim() || "General", type: question.type, text: question.text,
+          marks: question.marks, options: question.options, ...question.rubric ? { rubric: question.rubric } : {} });
+      }
+      if (count) sources.push({ id: paper.id, title, questions: count });
+    }
+    const topics = [...questions.reduce((map, question) => map.set(question.topic, (map.get(question.topic) ?? 0) + 1), new Map<string, number>())]
+      .map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));
+    return { course: { id: course.id, code: course.code, title: course.title }, papers: sources, topics, questions };
   });
 }

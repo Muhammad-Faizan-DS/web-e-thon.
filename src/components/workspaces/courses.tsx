@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Feedback, Heading, Status, formatDate } from "./common";
 import { RequestError, request, useAction, useResource } from "./client";
+import { CoursePractice } from "./course-practice";
 
 /** Course hub (PRD §24.13): course pages (syllabus, outcomes, weekly plan) and past papers. */
 type Outcome = { id: string; text: string };
@@ -251,6 +252,7 @@ type CandidateCourseData = {
 
 export function CandidateCourse({ courseId }: { courseId?: string }) {
   const page = useResource<CandidateCourseData>(courseId ? `/api/candidate/courses/${courseId}` : null);
+  const [practicePaper, setPracticePaper] = useState<string>();
   const data = page.data;
   return <><Crumbs root={["My courses", "/candidate/courses"]} items={[[data?.course.code ?? "Course"]]} />
     <Heading title={data ? `${data.course.code} · ${data.course.title}` : "Course"} note={data ? [data.course.teacher, data.course.term].filter(Boolean).join(" · ") : undefined} />
@@ -262,8 +264,13 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
           <span className="muted">{[paper.examType, paper.date && formatDate(paper.date), paper.totalMarks && `${paper.totalMarks} marks`].filter(Boolean).join(" · ")}</span>
           <span className="course-tags">{paper.includeAnswers ? <span className="pill">Answers</span> : <span className="pill">Questions only</span>}
             {paper.hasCriteria && <span className="pill">Marking criteria</span>}{paper.sat && <span className="pill">You sat this</span>}</span>
-          {paper.note && <p className="muted">{paper.note}</p>}</li>)}</ul>}
+          {paper.note && <p className="muted">{paper.note}</p>}
+          {paper.includeAnswers && <button className="ghost course-practise" onClick={() => {
+            setPracticePaper(paper.id);
+            document.getElementById("practice")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          }}>Practise this paper</button>}</li>)}</ul>}
       </section>
+      {courseId && <CoursePractice courseId={courseId} paperId={practicePaper} />}
       <Syllabus course={data.course} />
       <section className="panel" aria-labelledby="my-exams-heading"><h2 id="my-exams-heading">Your exams in this course</h2>
         {data.exams.length === 0 ? <p className="empty">No exams yet.</p> : <ul className="course-papers">{data.exams.map((exam) => <li key={exam.id}>
