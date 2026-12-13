@@ -90,7 +90,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Invite candidates by class section or individually; personal activation keys
 - Live monitor with command panel, announcements and read receipts
 - Grading, regrading, item analytics and collusion hints
-- Grading copilot: marking criteria per written question, and AI marking suggestions with quoted evidence that you edit and approve (opt-in per exam, names removed first; a demo replay works without a key)
+- Grading copilot: marking criteria per written question, and AI marking suggestions with quoted evidence that you edit and approve (opt-in per exam, names removed first; a demo replay works without a key), with an agreement dashboard in Analytics (approved unchanged vs edited, average difference, referrals)
 - Typed viva: after submitting, candidates answer one or two short follow-up questions about their own written answer; you read the transcript beside the answer and keep a viva note apart from the mark (opt-in per exam; prepared questions work without a key)
 - Exam Studio: upload a lecture, get page-cited drafts with marking criteria, a checker and a separate AI critic, a coverage gap, then edit and approve each into the exam (a sample lecture replays without a key)
 - Learning coach: on a published result, candidates press Explain this mark for a lost mark or criterion (from their marks, your approved feedback and the lecture passage, never the key) and Try another question for fresh practice with targeted feedback (opt-in per exam; works from the marked result without a key)

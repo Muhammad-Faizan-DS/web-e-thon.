@@ -10,7 +10,7 @@ type Practice = { id: string; question: string; source: string; choice: string |
 type Question = { position: number; missed: boolean; awarded: number; criteria: Array<{ key: string; points: number; max: number }> | null;
   explanations: Array<{ criterion: string | null; text: string; source: string; steps: Array<{ kind: string; label: string }>; createdAt: string }>; practice: Practice[] };
 
-describe("Learning coach on a published result (PRD §24.12)", () => {
+describe("Learning coach on a published result (PRD §24.13)", () => {
   it("explains a missed criterion, runs practice with targeted feedback, and never opens on an unpublished result", async ({ onTestFailed }) => {
     onTestFailed(() => { console.error(serverLogs()); });
     // Two candidates of its own, so other tests' "My results" lists stay as they expect.

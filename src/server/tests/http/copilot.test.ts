@@ -84,6 +84,13 @@ describe("Grading copilot: criteria, suggestions and the examiner's decision (PR
     expectCode(await request(api + "/settings", { cookie: other, method: "PUT", data: { gradingEnabled: true } }), 403, "FORBIDDEN");
     expect(await request(api + "/settings", { cookie: examiner, method: "PUT", data: { gradingEnabled: true } })).toMatchObject({ status: 200, data: { enabled: true } });
     expectCode(await suggest(examiner, correct), 503, "COPILOT_NO_KEY");
+    // Agreement: the one approval was edited upwards; the other answer was sent to Needs review. Demo replays stay apart from live AI.
+    const agreement = await request(api + "/agreement", { cookie: examiner });
+    expect(agreement).toMatchObject({ status: 200, data: { ready: true, live: { answers: 0, decided: 0 },
+      demo: { answers: 2, decided: 1, unchanged: 0, edited: 1, raised: 1, meanAbsoluteDifference: 0.25, referrals: 1, pending: 0,
+        rows: [expect.objectContaining({ suggested: 1, final: 1.25, difference: 0.25, changedCriteria: ["c2"] })] } } });
+    expectCode(await request(api + "/agreement", { cookie: other }), 403, "FORBIDDEN");
+    expectCode(await request(api + "/agreement", { cookie: candidate }), 403, "FORBIDDEN");
     // Candidates never see suggestions or criteria.
     expect(JSON.stringify(await request("/api/candidate/results", { cookie: candidate }))).not.toMatch(/criteri|suggest/i);
   });

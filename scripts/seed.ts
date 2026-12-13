@@ -209,7 +209,7 @@ async function seed() {
       const idOf = (email: string) => rows.find((row) => row.email === email)!.id;
       await seedCopilotDemo(tx, idOf("examiner@example.test"), candidateEmails.slice(0, 3).map(idOf));
       await seedStudioDemo(tx, idOf("examiner@example.test"));
-      // Learning coach demo (PRD §24.12): a published result with lost marks, for candidate@example.test first.
+      // Learning coach demo (PRD §24.13): a published result with lost marks, for candidate@example.test first.
       await seedCoachDemo(tx, idOf("examiner@example.test"), candidateEmails.slice(0, 3).map(idOf));
     });
     console.log("Development fixtures are ready.", demoKey ? "Live exam key for candidate@example.test: " + demoKey : "Use the examiner workspace to issue any needed activation keys.");

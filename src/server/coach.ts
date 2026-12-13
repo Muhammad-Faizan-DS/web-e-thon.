@@ -1,5 +1,5 @@
 /**
- * Learning coach (PRD §24.12): on a published result, a candidate can open "Explain this mark" for a question they lost
+ * Learning coach (PRD §24.13): on a published result, a candidate can open "Explain this mark" for a question they lost
  * marks on (or one missed marking criterion) and "Try another question" to practise the same idea.
  *
  * - Only on the candidate's own, published (visible) result, and only when the exam's examiner turned the coach on.
