@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Learning coach contracts (PRD §24.13). Questions are named by their position on the candidate's own paper. */
+/** Learning coach contracts (PRD §24.14). Questions are named by their position on the candidate's own paper. */
 const target = {
   position: z.number().int().min(1).max(1_000),
   /** A rubric criterion of a written question; omitted for the whole question. */

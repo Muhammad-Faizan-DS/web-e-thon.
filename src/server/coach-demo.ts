@@ -1,5 +1,5 @@
 /**
- * Fictional demo data for the learning coach (PRD §24.13): a closed exam whose results are published, with the fraud
+ * Fictional demo data for the learning coach (PRD §24.14): a closed exam whose results are published, with the fraud
  * question marked criterion by criterion (calculation right, meaning wrong) and a single-choice question answered with
  * recall instead of precision. Without an AI key, "Explain this mark" and "Try another question" replay the recorded
  * explanations and practice questions below, labelled "Demo replay". Nothing here is real.

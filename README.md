@@ -91,9 +91,11 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Live monitor with command panel, announcements and read receipts
 - Grading, regrading, item analytics and collusion hints
 - Grading copilot: marking criteria per written question, and AI marking suggestions with quoted evidence that you edit and approve (opt-in per exam, names removed first; a demo replay works without a key), with an agreement dashboard in Analytics (approved unchanged vs edited, average difference, referrals)
+- Course hub: a page per course with its syllabus, learning outcomes and weekly plan, and past papers released after results are published (answers and marking criteria only when the examiner includes them)
 - Typed viva: after submitting, candidates answer one or two short follow-up questions about their own written answer; you read the transcript beside the answer and keep a viva note apart from the mark (opt-in per exam; prepared questions work without a key)
 - Exam Studio: upload a lecture, get page-cited drafts with marking criteria, a checker and a separate AI critic, a coverage gap, then edit and approve each into the exam (a sample lecture replays without a key)
 - Learning coach: on a published result, candidates press Explain this mark for a lost mark or criterion (from their marks, your approved feedback and the lecture passage, never the key) and Try another question for fresh practice with targeted feedback (opt-in per exam; works from the marked result without a key)
+- Integrity briefing and class insights: a neutral, event-cited summary of an attempt's log (possibilities clearly labelled; no ruling), and counted class misconceptions with anonymous examples and a drafted ten-minute recap and exercise (each works without a key)
 
 </td>
 <td width="33%" valign="top">
@@ -392,6 +394,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | Exam Studio (lecture to reviewed questions) | `exam-studio.ts`, `studio-demo.ts` (sample lecture) | `workspaces/exam-studio.tsx` |
 | Typed viva (follow-up questions after submission) | `viva.ts` | `workspaces/viva.tsx`, `app/(app)/candidate/[...view]` (`/candidate/viva/:attemptId`) |
 | Learning coach (explain a mark, practise) | `coach.ts`, `coach-demo.ts` | `workspaces/coach.tsx` (`/candidate/coach/:attemptId`) |
+| Integrity briefing and class insights | `integrity-briefing.ts`, `class-insights.ts`, `insights-demo.ts` | `workspaces/examiner-insights.tsx` (live monitor, analytics) |
 | Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
 | Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |
 | Demo test exams (one per scenario) | `test-exams.ts` | `administrator.tsx` → Activation keys |

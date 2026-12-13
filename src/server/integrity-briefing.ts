@@ -1,5 +1,5 @@
 /**
- * Integrity briefing (PRD §24.14): a neutral summary of what one attempt's integrity log recorded, for the examiner who
+ * Integrity briefing (PRD §24.15): a neutral summary of what one attempt's integrity log recorded, for the examiner who
  * reviews it. It reads only that attempt's events, the server-measured connection gaps and the candidate's own written
  * explanation. Every claim cites the events it rests on, so it opens them in the timeline. Plausible explanations are
  * separate claims labelled as possibilities. It records no ruling, no score and no penalty: incidents are still reviewed

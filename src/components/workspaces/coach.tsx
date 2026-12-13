@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Feedback, Heading } from "./common";
 import { request, useAction, useResource } from "./client";
 
-/** Learning coach (PRD §24.13): "Explain this mark" and "Try another question" on a published result. */
+/** Learning coach (PRD §24.14): "Explain this mark" and "Try another question" on a published result. */
 type Step = { kind: "marks" | "feedback" | "source" | "explanation"; label: string };
 type Explanation = { criterion: string | null; text: string; keyIdea: string; steps: Step[]; source: "live_ai" | "demo_replay" | "marked_result"; createdAt: string };
 type Option = { id: string; text: string; isCorrect?: boolean; why?: string };

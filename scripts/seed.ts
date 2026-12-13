@@ -10,6 +10,7 @@ import { seedCopilotDemo } from "../src/server/copilot-demo";
 import { seedStudioDemo } from "../src/server/studio-demo";
 import { seedCoachDemo } from "../src/server/coach-demo";
 import { INSIGHTS_COHORT_MAX, seedInsightsDemo } from "../src/server/insights-demo";
+import { seedCourseDemo } from "../src/server/course-demo";
 
 const topics = ["Arithmetic", "Algebra", "Data literacy", "Logic"];
 const difficulties = [1, 2, 3] as const;
@@ -210,10 +211,13 @@ async function seed() {
       const idOf = (email: string) => rows.find((row) => row.email === email)!.id;
       await seedCopilotDemo(tx, idOf("examiner@example.test"), candidateEmails.slice(0, 3).map(idOf));
       await seedStudioDemo(tx, idOf("examiner@example.test"));
-      // Learning coach demo (PRD §24.13): a published result with lost marks, for candidate@example.test first.
+      // Course pages (PRD §24.13), with the completed midterm released as a past paper.
+      const [midterm] = await tx.select({ id: exams.id }).from(exams).where(and(eq(exams.examinerId, idOf("examiner@example.test")), eq(exams.title, "Midterm — completed")));
+      await seedCourseDemo(tx, idOf("examiner@example.test"), midterm?.id);
+      // Learning coach demo (PRD §24.14): a published result with lost marks, for candidate@example.test first.
       await seedCoachDemo(tx, idOf("examiner@example.test"), candidateEmails.slice(0, 3).map(idOf));
     });
-    // Examiner tools demo (PRD §24.14): a graded sample cohort for Class insights and one logged episode for the Integrity briefing.
+    // Examiner tools demo (PRD §24.15): a graded sample cohort for Class insights and one logged episode for the Integrity briefing.
     await db.transaction(async (tx) => {
       const emails = ["examiner@example.test", ...candidateEmails.slice(0, INSIGHTS_COHORT_MAX)];
       const rows = await tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.email, emails));

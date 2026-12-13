@@ -1,5 +1,5 @@
 {
-  "id": "79827ca4-419e-457b-8f6a-22cfec6069d1",
+  "id": "c1ccb6e3-7217-4114-9e71-98b3564cdf8b",
   "prevId": "470a1ff3-2d29-4b92-a711-714bd640e20f",
   "version": "7",
   "dialect": "postgresql",
@@ -986,103 +986,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.coach_explanations": {
-      "name": "coach_explanations",
-      "schema": "",
-      "columns": {
-        "attempt_id": {
-          "name": "attempt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "question_id": {
-          "name": "question_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "criterion_key": {
-          "name": "criterion_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key_idea": {
-          "name": "key_idea",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "steps": {
-          "name": "steps",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "coach_explanations_attempt_id_question_id_attempt_questions_attempt_id_question_id_fk": {
-          "name": "coach_explanations_attempt_id_question_id_attempt_questions_attempt_id_question_id_fk",
-          "tableFrom": "coach_explanations",
-          "tableTo": "attempt_questions",
-          "columnsFrom": [
-            "attempt_id",
-            "question_id"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "question_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "coach_explanations_attempt_id_question_id_criterion_key_pk": {
-          "name": "coach_explanations_attempt_id_question_id_criterion_key_pk",
-          "columns": [
-            "attempt_id",
-            "question_id",
-            "criterion_key"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.coach_practice": {
-      "name": "coach_practice",
+    "public.courses": {
+      "name": "courses",
       "schema": "",
       "columns": {
         "id": {
@@ -1092,48 +997,51 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "attempt_id": {
-          "name": "attempt_id",
+        "owner_id": {
+          "name": "owner_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "question_id": {
-          "name": "question_id",
-          "type": "uuid",
+        "code": {
+          "name": "code",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "criterion_key": {
-          "name": "criterion_key",
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "''"
         },
-        "question": {
-          "name": "question",
+        "term": {
+          "name": "term",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "''"
         },
-        "options": {
-          "name": "options",
+        "outcomes": {
+          "name": "outcomes",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
-        "source": {
-          "name": "source",
-          "type": "text",
+        "weeks": {
+          "name": "weeks",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "created_at": {
           "name": "created_at",
@@ -1141,94 +1049,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "choice": {
-          "name": "choice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "coach_practice_question_idx": {
-          "name": "coach_practice_question_idx",
-          "columns": [
-            {
-              "expression": "attempt_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "question_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "coach_practice_attempt_id_question_id_attempt_questions_attempt_id_question_id_fk": {
-          "name": "coach_practice_attempt_id_question_id_attempt_questions_attempt_id_question_id_fk",
-          "tableFrom": "coach_practice",
-          "tableTo": "attempt_questions",
-          "columnsFrom": [
-            "attempt_id",
-            "question_id"
-          ],
-          "columnsTo": [
-            "attempt_id",
-            "question_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.coach_settings": {
-      "name": "coach_settings",
-      "schema": "",
-      "columns": {
-        "exam_id": {
-          "name": "exam_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "updated_at": {
           "name": "updated_at",
@@ -1240,25 +1060,12 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "coach_settings_exam_id_exams_id_fk": {
-          "name": "coach_settings_exam_id_exams_id_fk",
-          "tableFrom": "coach_settings",
-          "tableTo": "exams",
-          "columnsFrom": [
-            "exam_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "coach_settings_updated_by_users_id_fk": {
-          "name": "coach_settings_updated_by_users_id_fk",
-          "tableFrom": "coach_settings",
+        "courses_owner_id_users_id_fk": {
+          "name": "courses_owner_id_users_id_fk",
+          "tableFrom": "courses",
           "tableTo": "users",
           "columnsFrom": [
-            "updated_by"
+            "owner_id"
           ],
           "columnsTo": [
             "id"
@@ -1268,7 +1075,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "courses_owner_code_unique": {
+          "name": "courses_owner_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "code"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2864,6 +2680,136 @@
           "value": "\"org_settings\".\"id\""
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.past_papers": {
+      "name": "past_papers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "exam_id": {
+          "name": "exam_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "course_id": {
+          "name": "course_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "include_answers": {
+          "name": "include_answers",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "include_rubrics": {
+          "name": "include_rubrics",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "released_by": {
+          "name": "released_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "released_at": {
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "past_papers_course_idx": {
+          "name": "past_papers_course_idx",
+          "columns": [
+            {
+              "expression": "course_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "past_papers_exam_id_exams_id_fk": {
+          "name": "past_papers_exam_id_exams_id_fk",
+          "tableFrom": "past_papers",
+          "tableTo": "exams",
+          "columnsFrom": [
+            "exam_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "past_papers_course_id_courses_id_fk": {
+          "name": "past_papers_course_id_courses_id_fk",
+          "tableFrom": "past_papers",
+          "tableTo": "courses",
+          "columnsFrom": [
+            "course_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "past_papers_released_by_users_id_fk": {
+          "name": "past_papers_released_by_users_id_fk",
+          "tableFrom": "past_papers",
+          "tableTo": "users",
+          "columnsFrom": [
+            "released_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "past_papers_exam_id_unique": {
+          "name": "past_papers_exam_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "exam_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.user_prefs": {

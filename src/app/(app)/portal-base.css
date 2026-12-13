@@ -225,7 +225,7 @@
 :where(.portal-root) .viva-review button.link{background:none;border:0;padding:0;min-height:0;text-decoration:underline;color:inherit;font-weight:600;cursor:pointer}
 :where(.portal-root) .viva-question-pick{margin-top:8px;font-weight:400}
 :where(.portal-root) .viva-question-pick select{max-width:100%}
-/* Learning coach (PRD §24.13) */
+/* Learning coach (PRD §24.14) */
 :where(.portal-root) .coach-card{scroll-margin-top:90px}
 :where(.portal-root) .coach-card:target{outline:3px solid var(--sky);outline-offset:2px}
 :where(.portal-root) .coach-criteria{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:8px}
@@ -255,7 +255,7 @@
 :where(.portal-root) .coach-review small{display:block;margin-top:2px}
 :where(.portal-root) .coach-link{display:inline-block;margin-top:4px;font-weight:600}
 :where(.portal-root) .coach-note{margin:10px 0 0}
-/* Examiner tools (PRD §24.14) */
+/* Examiner tools (PRD §24.15) */
 :where(.portal-root) .briefing{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--lilac-soft);color:var(--lilac-ink)}
 :where(.portal-root) .briefing h3{margin:0}
 :where(.portal-root) .briefing h4{margin:12px 0 6px;font-size:.95rem}
@@ -502,3 +502,60 @@
 :where(.portal-root) .agreement-criteria{margin:0;padding-left:20px;display:grid;gap:6px}
 :where(.portal-root) .agreement-criteria li[data-changed=true] strong{color:var(--sun-ink)}
 
+
+/* Course hub (PRD §24.13): course pages and past papers. */
+:where(.portal-root) .course-crumb{display:inline-flex;gap:10px;align-items:center}
+:where(.portal-root) .course-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+:where(.portal-root) .course-card{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease}
+:where(.portal-root) .course-card:hover,:where(.portal-root) .course-card:focus-visible{transform:translateY(-2px);box-shadow:0 6px 18px rgb(0 0 0 / .08)}
+:where(.portal-root) .course-code{align-self:flex-start;font-size:.8rem;font-weight:700;letter-spacing:.04em;padding:3px 8px;border-radius:6px;background:var(--lilac-soft);color:var(--lilac-ink)}
+:where(.portal-root) .course-facts{font-size:.85rem;color:var(--muted-foreground);margin-top:auto}
+:where(.portal-root) .course-description{white-space:pre-wrap;margin:0}
+:where(.portal-root) .course-outcomes{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+:where(.portal-root) .course-outcomes li{display:flex;gap:10px;align-items:baseline}
+:where(.portal-root) .course-clo{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 7px;border-radius:5px;background:var(--sky-soft);color:var(--sky-ink);white-space:nowrap}
+:where(.portal-root) .course-weeks{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+:where(.portal-root) .course-weeks li{display:grid;grid-template-columns:80px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--border)}
+:where(.portal-root) .course-weeks li:first-child{border-top:0}
+:where(.portal-root) .course-weeks p{margin:4px 0 0}
+:where(.portal-root) .course-week-no{font-weight:700;color:var(--muted-foreground);font-size:.9rem}
+:where(.portal-root) .course-week-clos{display:flex;gap:6px;flex-wrap:wrap}
+:where(.portal-root) .course-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+:where(.portal-root) .course-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px}
+:where(.portal-root) .course-id-field{width:96px;flex:none}
+:where(.portal-root) .course-grow{flex:1}
+:where(.portal-root) .course-week-edit{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:0 0 12px}
+:where(.portal-root) .course-week-edit legend{font-weight:700;padding:0 6px}
+:where(.portal-root) .course-checks{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
+:where(.portal-root) .course-exams,:where(.portal-root) .course-papers{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+:where(.portal-root) .course-exam{padding:14px;border-radius:12px;background:var(--surface-2)}
+:where(.portal-root) .course-exam-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+:where(.portal-root) .course-release{display:grid;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+:where(.portal-root) .course-warning{padding:10px 12px;border-radius:10px;background:var(--sun-soft);color:var(--sun-ink);margin:8px 0}
+:where(.portal-root) .course-preview{margin-top:8px;padding:12px;border:1px dashed var(--border);border-radius:12px}
+:where(.portal-root) .course-papers li{display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--border)}
+:where(.portal-root) .course-papers li:first-child{border-top:0}
+:where(.portal-root) .course-papers p{margin:0}
+:where(.portal-root) .course-tags{display:flex;gap:6px;flex-wrap:wrap}
+:where(.portal-root) .paper-header{border-bottom:2px solid var(--border);padding-bottom:12px;margin-bottom:16px}
+:where(.portal-root) .paper-header p{margin:4px 0}
+:where(.portal-root) .paper-instructions{white-space:pre-wrap}
+:where(.portal-root) .paper-questions{list-style:none;margin:0;padding:0;display:grid;gap:18px}
+:where(.portal-root) .paper-section{font-size:1rem;margin:8px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--border)}
+:where(.portal-root) .paper-q-head{display:flex;gap:10px;align-items:baseline}
+:where(.portal-root) .paper-q-head p{flex:1;margin:0;white-space:pre-wrap}
+:where(.portal-root) .paper-q-no{font-weight:700}
+:where(.portal-root) .paper-marks{font-size:.85rem;color:var(--muted-foreground);white-space:nowrap}
+:where(.portal-root) .paper-hint{margin:6px 0 0 30px;font-size:.85rem}
+:where(.portal-root) .paper-options{list-style:none;margin:8px 0 0 30px;padding:0;display:grid;gap:6px}
+:where(.portal-root) .paper-options li{display:flex;gap:10px;align-items:baseline;padding:6px 10px;border-radius:8px}
+:where(.portal-root) .paper-options li[data-correct=true]{background:var(--primary-soft);font-weight:600}
+:where(.portal-root) .paper-letter{font-weight:700;color:var(--muted-foreground)}
+:where(.portal-root) .paper-key{margin-left:auto;font-size:.78rem;font-weight:700;color:var(--accent-dark)}
+:where(.portal-root) .paper-lines{margin:10px 0 0 30px;height:72px;background:repeating-linear-gradient(transparent 0 23px,var(--border) 23px 24px)}
+:where(.portal-root) .paper-rubric{margin:10px 0 0 30px;padding:10px 12px;border-radius:10px;background:var(--surface-2)}
+:where(.portal-root) .paper-rubric ul{margin:4px 0 8px;padding-left:18px}
+:where(.portal-root) .paper-model{white-space:pre-wrap;margin:4px 0 0}
+@media (prefers-reduced-motion:reduce){:where(.portal-root) .course-card{transition:none}:where(.portal-root) .course-card:hover{transform:none}}
+@media print{:where(.portal-root) .past-paper{box-shadow:none;border:0;padding:0}:where(.portal-root) .exam-crumbs,:where(.portal-root) .side-nav{display:none!important}
+  :where(.portal-root) .paper-options li[data-correct=true]{outline:1px solid currentColor}}

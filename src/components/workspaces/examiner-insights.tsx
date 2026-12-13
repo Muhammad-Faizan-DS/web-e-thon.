@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Feedback, formatDate } from "./common";
 import { request, useAction, useResource } from "./client";
 
-/** Examiner tools (PRD §24.14): the integrity briefing on an attempt's timeline, and class insights in analytics. */
+/** Examiner tools (PRD §24.15): the integrity briefing on an attempt's timeline, and class insights in analytics. */
 
 type Claim = { kind: "observation" | "possibility"; text: string; originalText: string; eventIds: string[] };
 type LogEvent = { id: string; ref: string; type: string; label: string; elapsed: string; question: number | null };

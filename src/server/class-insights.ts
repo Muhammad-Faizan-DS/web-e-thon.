@@ -1,5 +1,5 @@
 /**
- * Class insights (PRD §24.14): counted misconceptions across an exam's graded, non-sandbox attempts, then a short teaching
+ * Class insights (PRD §24.15): counted misconceptions across an exam's graded, non-sandbox attempts, then a short teaching
  * recap and one exercise for a finding the examiner opens.
  *
  * Counts come first and are computed by the server: the wrong option many candidates chose on an objective question, and

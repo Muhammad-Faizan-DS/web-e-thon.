@@ -1,5 +1,5 @@
 /**
- * Fictional demo data for the examiner tools (PRD §24.14): a closed, graded exam taken by a small labelled sample cohort.
+ * Fictional demo data for the examiner tools (PRD §24.15): a closed, graded exam taken by a small labelled sample cohort.
  * Its answers carry two counted misconceptions (precision taken for recall, accuracy trusted on imbalanced data) for
  * Class insights, and the first candidate's attempt has a logged integrity episode (focus lost during a connection gap,
  * a blocked paste and the candidate's own explanation) for the Integrity briefing. Without an AI key, both replay the

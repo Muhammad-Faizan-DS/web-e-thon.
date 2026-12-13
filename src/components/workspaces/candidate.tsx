@@ -10,6 +10,7 @@ import { AttemptWorkspace } from "./workspace";
 import { DisputesPanel } from "./disputes";
 import { VivaPanel } from "./viva";
 import { CoachPanel } from "./coach";
+import { CandidateCourse, CandidateCourses, PastPaper } from "./courses";
 import { CameraGate, stopCamera } from "./camera";
 import { isDesktop } from "./device";
 import { ResultMood } from "@/components/fun/result-mood";
@@ -25,7 +26,8 @@ type Result = { id: string; title: string; score: number; totalMarks: number; pe
 }> };
 
 export function Candidate({ section, examId, attemptId, userId, name }: { section?: string; examId?: string; attemptId?: string; userId: string; name: string }) {
-  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva" && section !== "coach";
+  const relevant = section !== "results" && section !== "settings" && section !== "disputes" && section !== "viva"
+    && section !== "courses" && section !== "papers" && section !== "coach";
   const exams = useResource<ExamBuckets>(relevant ? "/api/candidate/exams" : null, relevant ? 15_000 : undefined);
   const data = exams.data;
   const exam = data && [...data.available, ...data.upcoming, ...data.completed].find((item) => item.id === examId);
@@ -34,7 +36,8 @@ export function Candidate({ section, examId, attemptId, userId, name }: { sectio
     back="/candidate" allowPaste={exam.allowPaste} cameraRequired={exam.cameraCheck} title={exam.title} />;
 
   return <>
-    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "coach" ? <CoachPanel attemptId={attemptId} /> : section === "disputes" ? <DisputesPanel role="candidate" /> : section === "results" ? <Results /> : section === "settings" ? <Preferences /> :
+    {section === "viva" ? <VivaPanel attemptId={attemptId} /> : section === "courses" ? (attemptId ? <CandidateCourse courseId={attemptId} /> : <CandidateCourses />)
+      : section === "papers" ? <PastPaper paperId={attemptId} /> : section === "coach" ? <CoachPanel attemptId={attemptId} /> : section === "disputes" ? <DisputesPanel role="candidate" /> : section === "results" ? <Results /> : section === "settings" ? <Preferences /> :
       <><Feedback error={exams.error} pending={exams.pending} />
         {exam ? <ExamEntry exam={exam} path={path} userId={userId} available={Boolean(data?.available.some((item) => item.id === exam.id))} /> :
           data && (examId ? <Heading title="Exam unavailable" note="Open an exam from your candidate dashboard." /> : <ExamDashboard exams={data} />)}</>}

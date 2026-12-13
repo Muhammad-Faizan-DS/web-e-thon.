@@ -8,7 +8,7 @@ type Claim = { kind: string; text: string; originalText: string; eventIds: strin
 type Finding = { key: string; kind: string; position: number; count: number; total: number; detail: string;
   examples: Array<{ student: string; answer: string | null }>; recap: null | { recap: string; source: string; createdAt: string; editedAt: string | null; stale: boolean } };
 
-describe("Examiner tools: integrity briefing and class insights (PRD §24.14)", () => {
+describe("Examiner tools: integrity briefing and class insights (PRD §24.15)", () => {
   it("briefs an attempt with cited events, and counts class findings before drafting a recap", async ({ onTestFailed }) => {
     onTestFailed(() => { console.error(serverLogs()); });
     // A cohort of four of its own, so other tests' rosters stay as they expect.

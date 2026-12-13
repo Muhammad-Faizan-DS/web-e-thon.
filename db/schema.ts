@@ -440,7 +440,38 @@ export const studioDrafts = pgTable("studio_drafts", {
 }, (t) => [index("studio_drafts_source_idx").on(t.sourceId, t.createdAt)]);
 
 /**
- * Learning coach (PRD §24.12): after results are published, a candidate can ask why they lost marks on a question (or one
+ * Course hub (PRD §24.13). A course page belongs to one examiner; its students are the candidates enrolled in that
+ * examiner's published exams with the same course code. Past papers are released by the examiner only after results are
+ * published, with answers and marking criteria only when chosen.
+ */
+export type CourseOutcome = { id: string; text: string };
+export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[] };
+export const courses = pgTable("courses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  code: text("code").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  term: text("term").notNull().default(""),
+  outcomes: jsonb("outcomes").$type<CourseOutcome[]>().notNull().default([]),
+  weeks: jsonb("weeks").$type<CourseWeek[]>().notNull().default([]),
+  createdAt: time("created_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+}, (t) => [unique("courses_owner_code_unique").on(t.ownerId, t.code)]);
+
+export const pastPapers = pgTable("past_papers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: uuid("exam_id").notNull().unique().references(() => exams.id),
+  courseId: uuid("course_id").notNull().references(() => courses.id),
+  includeAnswers: boolean("include_answers").notNull().default(false),
+  includeRubrics: boolean("include_rubrics").notNull().default(false),
+  note: text("note").notNull().default(""),
+  releasedBy: uuid("released_by").notNull().references(() => users.id),
+  releasedAt: time("released_at").notNull().defaultNow(),
+}, (t) => [index("past_papers_course_idx").on(t.courseId)]);
+
+/**
+ * Learning coach (PRD §24.14): after results are published, a candidate can ask why they lost marks on a question (or one
  * of its marking criteria) and practise the idea on fresh questions. Everything here is learning support kept apart from
  * the assessment: it never changes a mark, and practice questions never come from the exam's own questions.
  */
@@ -485,7 +516,7 @@ export const coachPractice = pgTable("coach_practice", {
   foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
 
 /**
- * Integrity briefing (PRD §24.14): a neutral summary of one attempt's logged events. Every claim cites the event ids it
+ * Integrity briefing (PRD §24.15): a neutral summary of one attempt's logged events. Every claim cites the event ids it
  * rests on; possibilities are labelled as such. The examiner may reword any claim (the original wording is kept) and add a
  * note. It never records a ruling: incidents are still reviewed on their own.
  */
@@ -504,7 +535,7 @@ export const integrityBriefings = pgTable("integrity_briefings", {
   reviewedAt: time("reviewed_at"),
 });
 
-/** Class insights (PRD §24.14): a teaching recap and exercise drafted for one counted finding, editable by the examiner. */
+/** Class insights (PRD §24.15): a teaching recap and exercise drafted for one counted finding, editable by the examiner. */
 export type InsightExercise = { question: string; answer: string };
 export const insightRecaps = pgTable("insight_recaps", {
   examId: uuid("exam_id").notNull().references(() => exams.id),

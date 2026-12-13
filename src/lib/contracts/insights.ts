@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Examiner tools contracts (PRD §24.14): the integrity briefing and class insights. */
+/** Examiner tools contracts (PRD §24.15): the integrity briefing and class insights. */
 
 const claimReply = z.object({
   text: z.string().trim().min(10).max(320),
