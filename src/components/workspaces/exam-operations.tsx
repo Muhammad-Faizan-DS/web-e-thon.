@@ -31,8 +31,11 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
       <CopilotSwitch examId={exam.id} copilot={copilot.data} reload={copilot.reload} />
       {!data.attempts.length && <p className="empty">No candidate submissions yet.</p>}
       {data.attempts.map((attempt) => <details key={attempt.id}><summary>{attempt.candidate} · {attempt.score === null ? "Grading pending" : `${attempt.score} / ${exam.totalMarks}`}</summary>
-        {attempt.questions.map((item) => <article className="panel" key={item.qid}><h3>{item.position}. {item.text}</h3>
-          <p>{Array.isArray(item.response) ? item.response.join(", ") : item.response ?? "Unanswered"}</p><p>Awarded {item.awarded ?? "pending"} / {item.marks}</p>
+        {attempt.questions.map((item) => <article className="panel" key={item.qid}>
+          <p className="grading-label">Question {item.position}</p><h3>{item.text}</h3>
+          <p className="grading-label">Student&apos;s answer</p>
+          <p className="grading-answer">{Array.isArray(item.response) ? item.response.join(", ") : item.response ?? "Unanswered"}</p>
+          <p className="grading-awarded">Awarded {item.awarded ?? "pending"} / {item.marks}</p>
           {item.type === "written" && <details><summary>Answer activity</summary>
             <DataTable headers={["Time", "Characters", "Activity"]} rows={[...(item.editTimeline ?? []).map((line) => [formatDate(line.at), line.chars, "Saved"]),
               ...item.blockedPastes.map((line) => [formatDate(line.at), line.meta?.chars ?? "—", line.type === "text_inserted" ? "Large insert without paste" : "Paste blocked"])]} /></details>}

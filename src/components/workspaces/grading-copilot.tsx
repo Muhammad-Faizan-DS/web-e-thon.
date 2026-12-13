@@ -114,6 +114,7 @@ export function CopilotBox({ examId, attemptId, qid, marks, answer, published, c
       {suggestion.stale && !decided && <p className="warning-text" role="alert">The marking criteria changed after this suggestion. Ask for a new one before approving.</p>}
       {suggestion.flags.length > 0 && <ul className="copilot-flags">{suggestion.flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>}
       {suggestion.reviewNote && suggestion.status === "needs_review" && <p className="muted">Review note: {suggestion.reviewNote}</p>}
+      <p className="grading-label">Evidence in the student&apos;s answer</p>
       <HighlightedAnswer text={answer} spans={chosen?.evidence ?? []} />
       <p className="muted" id={`hint-${suggestion.id}`}>Choose a criterion to mark its evidence in the answer.</p>
       <ol className="copilot-criteria" aria-describedby={`hint-${suggestion.id}`}>{suggestion.criteria.map((row) => <li key={row.criterionId}>

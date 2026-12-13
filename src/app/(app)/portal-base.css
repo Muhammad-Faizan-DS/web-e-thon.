@@ -170,6 +170,10 @@
 :where(.portal-root) .generated-options li[data-correct=true]::before{content:"Right answer · ";font-weight:500}
 @media (max-width:700px){:where(.portal-root) .generator-row{grid-template-columns:1fr}}
 /* Grading copilot (PRD §24.9): a draft beside the answer; the examiner's decision is the mark. */
+:where(.portal-root) .grading-label{margin:12px 0 4px;font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground)}
+:where(.portal-root) .grading-label+h3{margin-top:0}
+:where(.portal-root) .grading-answer{margin:0;padding:10px 14px;border-left:4px solid var(--mint-ink);background:var(--surface);border-radius:0 8px 8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+:where(.portal-root) .grading-awarded{font-weight:600}
 :where(.portal-root) .copilot-switch{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
 :where(.portal-root) .copilot-switch label{font-weight:600;display:flex;gap:8px;align-items:center}
 :where(.portal-root) .copilot-switch .muted{margin:6px 0 0}
