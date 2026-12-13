@@ -5,6 +5,6 @@ export const dynamic = "force-dynamic";
 
 /** Dispute notifications link here; each role keeps its disputes under its own area. */
 export default async function Disputes() {
-  const user = await requireUser();
+  const user = await requireUser(undefined, "/disputes");
   redirect(`${roleHome(user.role)}/disputes`);
 }

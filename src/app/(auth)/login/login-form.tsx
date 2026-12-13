@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { safeNext } from "@/lib/safe-next";
 import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -54,7 +55,7 @@ export function LoginForm({ showDemo, demoPassword }: { showDemo: boolean; demoP
         passwordRef.current?.select();
         return;
       }
-      const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : ROLE_HOME[body.role];
+      const dest = safeNext(next) ?? ROLE_HOME[body.role];
       router.replace(dest);
       router.refresh();
     } catch {

@@ -27,7 +27,7 @@ function ExamCard({ exam, tone, when, href, cta }: { exam: ExamRow; tone: string
 }
 
 export default async function CandidateDashboard() {
-  const user = await requireUser("candidate");
+  const user = await requireUser("candidate", "/candidate");
   const [buckets, results, vivas] = await Promise.all([candidateExams(user.id), candidateResults(user.id), candidateVivas(user.id)]);
   const available = buckets.available as ExamRow[];
   const upcoming = buckets.upcoming as ExamRow[];

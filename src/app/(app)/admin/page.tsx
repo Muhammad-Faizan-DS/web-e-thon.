@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Administrator" };
 
 export default async function AdminDashboard() {
-  const user = await requireUser("admin");
+  const user = await requireUser("admin", "/admin");
   const [accounts, exams, requests] = await Promise.all([listAccounts(), listExams(), listRequests(user)]);
   const count = (role: string) => accounts.filter((account) => account.role === role && account.active).length;
   const toDecide = requests.filter((item) => item.status === "pending_admin").length;

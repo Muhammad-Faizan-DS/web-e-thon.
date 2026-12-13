@@ -14,7 +14,9 @@ export type RoleViewSearch = { attempt?: string; tab?: string; code?: string };
  * The role's own dashboard is its page.tsx; everything below it is served from here.
  */
 export async function RoleView({ role, view, search }: { role: Role; view: string[]; search: RoleViewSearch }) {
-  const user = await requireUser(role);
+  const query = new URLSearchParams(Object.entries(search).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  const path = `/${role}/${view.map(encodeURIComponent).join("/")}${query.size ? `?${query}` : ""}`;
+  const user = await requireUser(role, path);
   const { attempt, tab } = search;
   const section = view[0];
   if (role === "examiner" && section === "questions") redirect("/examiner");
