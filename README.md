@@ -85,7 +85,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Exam wizard with type presets (Practice, Quiz, Assignment, Midterm, Final)
 - Sections, blueprints and per-exam question authoring
 - Question checker: shows when an AI-written bank gives answers away (longest option, echoed words, repeated templates)
-- Generate with AI (optional, free Groq API): give a topic, review the drafted questions, keep the good ones
+- Generate with AI (optional, free Groq API): from a topic or from your slides, PDFs and Word notes; each question shows the slide or page it came from, and you keep only the ones you tick
 - Bulk import: CSV, JSON, Moodle XML, GIFT, plain text or ZIP, with row-level preview
 - Invite candidates by class section or individually; personal activation keys
 - Live monitor with command panel, announcements and read receipts
@@ -161,6 +161,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 | UI | **Tailwind CSS 4**, Radix primitives, lucide icons, Motion | Accessible building blocks with a custom design system |
 | Offline queue | **idb-keyval** (IndexedDB) | Durable pending saves across refreshes and outages |
 | PDF and QR | **@react-pdf/renderer**, **qrcode** | Server-side reports, no paid service |
+| AI questions | **Groq** free API (optional), **unpdf**, **yauzl** | Topic or slide/PDF/Word text to draft questions; off without a key |
 | Imports | **papaparse**, **fast-xml-parser** + custom GIFT parser | CSV, JSON, Moodle XML and GIFT |
 | Camera *(optional)* | **@mediapipe/tasks-vision** BlazeFace, self-hosted | Runs on the device; no video upload |
 | Tests | **Vitest** | Unit tests and an HTTP integration suite against in-memory PostgreSQL |
@@ -382,7 +383,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | Privacy and Terms pages | (static) | `app/privacy`, `app/terms`, `components/legal/legal-page.tsx` |
 | Publishing and its checklist | `publishing.ts` | `workspaces/examiner.tsx` |
 | Question checker (answer giveaways, look-alikes) | `question-quality.ts` | `workspaces/question-quality.tsx` |
-| AI question generator (topic to questions) | `question-generator.ts` | `workspaces/question-generator.tsx` |
+| AI question generator (topic or file to questions) | `question-generator.ts`, `source-material.ts` (PDF, PPTX, DOCX, TXT text) | `workspaces/question-generator.tsx` |
 | Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
 | Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |
 | Demo test exams (one per scenario) | `test-exams.ts` | `administrator.tsx` → Activation keys |

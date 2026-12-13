@@ -9,10 +9,11 @@ export class RequestError extends Error {
 
 export async function request<T>(path: string, method = "GET", data?: unknown, headers?: HeadersInit) {
   const wire = new Headers(headers);
-  const binary = typeof Blob !== "undefined" && data instanceof Blob;
+  // Files and forms go as they are (the browser sets a FormData boundary); anything else is JSON.
+  const binary = (typeof Blob !== "undefined" && data instanceof Blob) || (typeof FormData !== "undefined" && data instanceof FormData);
   if (data !== undefined && !binary) wire.set("content-type", "application/json");
   const response = await fetch(path, {
-    method, headers: wire, body: binary ? data : data === undefined ? undefined : JSON.stringify(data), cache: "no-store",
+    method, headers: wire, body: binary ? data as Blob | FormData : data === undefined ? undefined : JSON.stringify(data), cache: "no-store",
   });
   let result: ApiResponse<T>;
   try { result = await response.json() as ApiResponse<T>; }

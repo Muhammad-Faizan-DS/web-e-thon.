@@ -15,7 +15,7 @@ const methods: Array<[Method, string, string]> = [
   ["paste", "Paste text", "Turn copied prompts and choices into questions."],
   ["file", "Upload CSV or file", "Preview rows from CSV, JSON, Moodle XML, GIFT, or TXT."],
   ["archive", "Upload ZIP", "Import questions from several files at once."],
-  ["generate", "Generate with AI", "Give a topic; review AI-written questions before adding."],
+  ["generate", "Generate with AI", "From a topic or your slides, PDFs and notes. You review every question."],
 ];
 
 /** Question-checker findings keyed by question id, shown as a note under each flagged question. */

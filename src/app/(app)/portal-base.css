@@ -154,6 +154,12 @@
 :where(.portal-root) .publish-checklist .notice,:where(.portal-root) .publish-checklist ul{margin:8px 0 0}
 /* AI question generator (PRD §24.7) */
 :where(.portal-root) .generator-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+:where(.portal-root) .generator-source{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:var(--surface-2);width:fit-content}
+:where(.portal-root) .generator-source button{border:0;border-radius:999px;padding:6px 14px;background:transparent;font-weight:600}
+:where(.portal-root) .generator-source button[aria-pressed=true]{background:var(--surface);box-shadow:0 0 0 2px var(--mint-ink) inset;color:var(--mint-ink)}
+:where(.portal-root) .question-generator input[type=file]+.muted{display:block;font-weight:400;margin-top:4px}
+:where(.portal-root) .generator-file{margin:0;font-weight:600;overflow-wrap:anywhere}
+:where(.portal-root) .generated-source{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--sky-soft);color:var(--sky-ink);font-size:.75rem;font-weight:600;white-space:nowrap}
 :where(.portal-root) .generated-list{padding-left:24px;margin:12px 0 0;overflow-wrap:anywhere}
 :where(.portal-root) .generated-list>li{padding:10px 0;border-bottom:1px solid var(--line)}
 :where(.portal-root) .generated-list>li:last-child{border-bottom:0}

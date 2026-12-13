@@ -815,7 +815,14 @@ Examiners can give a **topic** (plus optional students' level, notes, count 1–
 - **Only the examiner's own words are sent** (topic, students, notes). No candidate data, no existing questions.
 - **The reply is untrusted:** it is parsed, checked against the normal question contract, de-duplicated, and the options are shuffled on the server so the right answer's position never comes from the model. The prompt asks for balanced options, and the question checker (§24.6) runs on the preview; flagged questions start unticked.
 - **Nothing is saved until the examiner reviews it:** the preview shows every option and the right answer; the questions they keep go in through the normal JSON import.
-- Step 2 (not built yet): generating from uploaded slides, PDFs and documents.
+
+### 24.8 Questions from teaching material (owner decision, 13 Dec)
+The same generator also takes a **file**: PDF, PowerPoint (.pptx), Word (.docx) or plain text, up to 4 MB (`src/server/source-material.ts`, the same route as multipart/form-data with `file` and a JSON `options` field; the topic becomes an optional focus).
+- **Read on the server, never stored:** slide text and speaker notes, Word paragraphs (split at headings), PDF text per page. Each part is labelled ("Slide 4", "Page 2") so each generated question says where it came from. ZIP-based files are capped at 20 MB unzipped.
+- **Plain refusals:** old .ppt/.doc ("save as .pptx, .docx or PDF"), password-protected PDFs, and files with almost no text (scanned PDFs, picture-only slides). Pictures are not read.
+- **Fits the free quota:** about 18,000 characters go to the AI per batch. Longer files keep every part's label and an equal share of its text, so questions cover the whole file; the preview says what share was read and suggests uploading one chapter at a time.
+- **The file is untrusted:** the prompt marks it as material, not instructions, and asks for questions based only on it. The reply is validated, shuffled and checked exactly as in §24.7. The file is only opened after ownership is confirmed. The audit log records the file name and type, never its content.
+- The screen tells the examiner that the file's text is sent to Groq and not to upload anything with student details.
 
 ## 23. Out of scope (do not build)
 Safe Exam Browser integration, screen sharing, audio monitoring, face recognition/biometric identity, numeric cheating scores, encrypted offline hand-in files/QR answer transfer, extra roles, webhooks, dual-marker grading, LTI 1.3, Odoo, separate backend service, Redis, WebSockets. Don't quote unverified statistics in the pitch.

@@ -44,6 +44,15 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
     expectCode(await request(`${s}/${sectionA}/generate`, { cookie: examiner, method: "POST", data: { topic: "Fractions" } }), 503, "GENERATOR_OFF");
     expectCode(await request(`${s}/${sectionA}/generate`, { cookie: otherExaminer, method: "POST", data: { topic: "Fractions" } }), 403, "FORBIDDEN");
     expectCode(await request(`${s}/${sectionA}/generate`, { cookie: candidate, method: "POST", data: { topic: "Fractions" } }), 403, "FORBIDDEN");
+    const uploadMaterial = async (cookie: string) => {
+      const form = new FormData();
+      form.set("file", new Blob(["Fractions are parts of a whole."], { type: "text/plain" }), "notes.txt");
+      form.set("options", JSON.stringify({ count: 5 }));
+      const response = await fetch(`${base}${s}/${sectionA}/generate`, { method: "POST", headers: { cookie }, body: form });
+      return { status: response.status, ...await response.json() };
+    };
+    expectCode(await uploadMaterial(examiner), 503, "GENERATOR_OFF");
+    expectCode(await uploadMaterial(otherExaminer), 403, "FORBIDDEN");
     const choices = JSON.stringify([{ id: "a", text: "1", isCorrect: true }, { id: "b", text: "2", isCorrect: false }]).replaceAll('"', '""');
     const csv = ["type,topic,difficulty,text,marks,options", "written,Algebra,2,Prove that 0 + x = x.,5,",
       "written,Algebra,7,Broken row,5,", `single,Algebra,1,Wrong section,1,"${choices}"`].join("\n");

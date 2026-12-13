@@ -49,6 +49,12 @@ describe("AI question generator", () => {
     expect(errors.map((item) => item.row)).toEqual([2, 3]);
   });
 
+  it("keeps where a question came from and labels it with the file name when there is no topic", () => {
+    const { valid } = toQuestions(reply([{ question: "Q?", correct: "R", wrong: ["A", "B", "C"], source: "[Slide 4]" }]),
+      { ...input, topic: "" }, Math.random, "Biology week 3");
+    expect(valid[0]).toMatchObject({ source: "Slide 4", question: { topic: "Biology week 3" } });
+  });
+
   it("rejects a reply that is not in the asked-for shape", () => {
     expect(() => toQuestions({ items: [] }, input)).toThrow(ApiError);
     expect(() => toQuestions(reply([]), input)).toThrow(ApiError);
