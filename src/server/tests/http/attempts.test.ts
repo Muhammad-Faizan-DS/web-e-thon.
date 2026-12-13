@@ -101,7 +101,22 @@ describe("Taking an exam: ownership, keys, saving, the heartbeat, deadlines and 
     expect(expiring.status).toBe(201);
     await db.query("update attempts set deadline_at = now() - interval '1 minute' where id = $1", [expiring.data.id]);
     expectCode(await request("/api/cron/finalize"), 401, "UNAUTHENTICATED");
-    expect(await request("/api/cron/finalize", { headers: { authorization: `Bearer ${cronSecret}` } })).toMatchObject({ status: 200, data: { finalized: 1 } });
+    // The sweep closes every expired attempt in the database, and the HTTP test files share one: attempts other files left
+    // in progress reach their real deadlines while the suite runs. So check exactly what this sweep did, not a fixed count.
+    const open = (await db.query<{ id: string }>("select id from attempts where status = 'in_progress'")).rows.map(({ id }) => id);
+    expect(open).toContain(expiring.data.id);
+    const beforeSweep = (await db.query<{ at: Date }>("select now() as at")).rows[0].at;
+    const swept = await request("/api/cron/finalize", { headers: { authorization: `Bearer ${cronSecret}` } });
+    expect(swept).toMatchObject({ status: 200, data: { finalized: expect.any(Number) } });
+    const after = (await db.query<{ id: string; closed: boolean; due: boolean; overdue: boolean; atDeadline: boolean }>(`select id,
+      status = 'auto_submitted' as closed, submitted_at = deadline_at as "atDeadline",
+      deadline_at < now() - interval '5 seconds' as due, deadline_at < $2::timestamptz - interval '120 seconds' as overdue
+      from attempts where id = any($1)`, [open, beforeSweep])).rows;
+    const closed = after.filter((row) => row.closed);
+    expect(closed.map(({ id }) => id)).toContain(expiring.data.id);
+    expect(swept.data.finalized).toBe(closed.length); // it reports what it closed
+    expect(closed.filter(({ due, atDeadline }) => !due || !atDeadline)).toEqual([]); // only attempts past deadline and grace, closed at their deadline
+    expect(after.filter(({ closed: done, overdue }) => !done && overdue)).toEqual([]); // and none past the longest grace left open
     expect(await request(`/api/attempts/${expiring.data.id}`, { cookie: otherCandidate })).toMatchObject({ data: { status: "auto_submitted" } });
 
     await db.query("update users set active = false where id = $1", [identities.candidate]);

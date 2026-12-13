@@ -75,9 +75,16 @@ export default async function setup(project: TestProject) {
   app.stderr?.on("data", record);
 
   const teardown = async () => {
-    if (app.exitCode === null) { const exited = once(app, "exit"); app.kill(); await exited; }
-    await socket.stop();
-    await engine.close();
+    // PGlite's WebAssembly runtime writes process.exitCode (0) when its Postgres shuts down, which would hide the failure
+    // code Vitest has already set and make `pnpm test` exit 0 with failing tests. Keep whatever code was there before.
+    const exitCode = process.exitCode;
+    try {
+      if (app.exitCode === null) { const exited = once(app, "exit"); app.kill(); await exited; }
+      await socket.stop();
+      await engine.close();
+    } finally {
+      process.exitCode = exitCode;
+    }
   };
   for (let i = 0; i < 100; i++) {
     if (app.exitCode !== null) break;
