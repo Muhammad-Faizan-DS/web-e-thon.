@@ -13,13 +13,14 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 import {
   activationKeys, announcementReads, announcements, answers, attemptQuestions, attempts, disputes, enrollments, examQuestions, examSections, exams,
-  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns, studioDrafts, studioSources,
+  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns, studioDrafts, studioSources, pastPapers,
 } from "../../db/schema";
 import { settings, type BlueprintCell, type ExamSettings, type ExamType } from "@/lib/contracts/core";
 import { audit } from "./admin";
 import { database } from "./database";
 import { copilotTablesReady, seedCopilotDemo } from "./copilot-demo";
 import { seedStudioDemo } from "./studio-demo";
+import { seedCourseDemo } from "./course-demo";
 import { fail } from "./errors";
 import { activationKeyFor, displayKey, hashKey } from "./paper";
 
@@ -199,6 +200,7 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
     if (!cameraOnly) {
       const exam = await seedStudioDemo(tx, examiner.id);
       created.push({ examId: exam.id, title: exam.title, key: null, test: "Empty draft exam: open Exam Studio, use the sample lecture and approve the drafts you check." });
+      await seedCourseDemo(tx, examiner.id);
     }
     if (actorId) await audit(tx, actorId, "test_exams_created", "user", candidate.id, { after: { exams: created.length, cameraOnly } });
     return created;
@@ -222,6 +224,7 @@ export function deleteTestExams(actorId: string) {
     const copilot = await copilotTablesReady(tx);
     const viva = await copilotTablesReady(tx, "viva_sessions");
     const studio = await copilotTablesReady(tx, "studio_drafts");
+    if (await copilotTablesReady(tx, "past_papers")) await tx.delete(pastPapers).where(inArray(pastPapers.examId, examIds));
     if (attemptIds.length) {
       const eventIds = (await tx.select({ id: integrityEvents.id }).from(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds))).map(({ id }) => id);
       if (eventIds.length) await tx.delete(snapshots).where(inArray(snapshots.eventId, eventIds));

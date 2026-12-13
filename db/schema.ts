@@ -438,3 +438,34 @@ export const studioDrafts = pgTable("studio_drafts", {
   decidedBy: uuid("decided_by").references(() => users.id),
   decidedAt: time("decided_at"),
 }, (t) => [index("studio_drafts_source_idx").on(t.sourceId, t.createdAt)]);
+
+/**
+ * Course hub (PRD §24.13). A course page belongs to one examiner; its students are the candidates enrolled in that
+ * examiner's published exams with the same course code. Past papers are released by the examiner only after results are
+ * published, with answers and marking criteria only when chosen.
+ */
+export type CourseOutcome = { id: string; text: string };
+export type CourseWeek = { week: number; topic: string; notes: string; outcomes: string[] };
+export const courses = pgTable("courses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  code: text("code").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  term: text("term").notNull().default(""),
+  outcomes: jsonb("outcomes").$type<CourseOutcome[]>().notNull().default([]),
+  weeks: jsonb("weeks").$type<CourseWeek[]>().notNull().default([]),
+  createdAt: time("created_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+}, (t) => [unique("courses_owner_code_unique").on(t.ownerId, t.code)]);
+
+export const pastPapers = pgTable("past_papers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: uuid("exam_id").notNull().unique().references(() => exams.id),
+  courseId: uuid("course_id").notNull().references(() => courses.id),
+  includeAnswers: boolean("include_answers").notNull().default(false),
+  includeRubrics: boolean("include_rubrics").notNull().default(false),
+  note: text("note").notNull().default(""),
+  releasedBy: uuid("released_by").notNull().references(() => users.id),
+  releasedAt: time("released_at").notNull().defaultNow(),
+}, (t) => [index("past_papers_course_idx").on(t.courseId)]);

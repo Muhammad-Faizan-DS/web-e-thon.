@@ -862,5 +862,12 @@ Exam Analytics shows how the examiner's decisions compare with the grading copil
 - Per criterion: decisions, how often its points were changed, average change. Each decision expands to the suggested and approved points per criterion beside the copilot's reason, so the suggestion stays visible after a human edit.
 - **Live AI and Demo replay are counted separately**; replays are labelled as showing the workflow, not the model. Fewer than 10 decisions show a small-sample warning. The screen says this is agreement with the examiner, not accuracy.
 
+### 24.13 Course hub: course pages and past papers (owner decision, 13 Dec)
+Each examiner can keep a page per course (`courses`, `past_papers`, migration `0011_course_hub`; `src/server/courses.ts`; `/api/courses/**`, `/api/candidate/courses/**`, `/api/candidate/papers/:id`).
+- **Course page:** code, title, term, description, course learning outcomes (CLO ids) and a weekly plan whose weeks point at CLOs. The page's exams are the examiner's exams with the same course code (trimmed, single-spaced, upper-case), so no separate enrolment: a candidate belongs to a course when enrolled in any of its exams. One page per code per examiner.
+- **Past papers:** an exam's question pool (from its frozen snapshots), released by its examiner on the course page **only after its results are published**. Questions only by default; right answers and the written questions' marking criteria / model answers are included only when ticked. Releasing warns and needs an explicit acknowledgement when any question is still used in another of the examiner's exams whose results are not out. Release, re-release and withdraw are audited (`past_paper_released`, `past_paper_withdrawn`).
+- Candidates read only their own courses; answers are stripped on the server unless released with them (BR-05). Missing tables → pages say a database update is needed (503 `COURSES_NOT_MIGRATED`).
+- Not in scope here: fees, attendance, timetables or other ERP features (the university already has them), new roles, file hosting for course material.
+
 ## 23. Out of scope (do not build)
 Safe Exam Browser integration, screen sharing, audio monitoring, face recognition/biometric identity, numeric cheating scores, encrypted offline hand-in files/QR answer transfer, extra roles, webhooks, dual-marker grading, LTI 1.3, Odoo, separate backend service, Redis, WebSockets. Don't quote unverified statistics in the pitch.

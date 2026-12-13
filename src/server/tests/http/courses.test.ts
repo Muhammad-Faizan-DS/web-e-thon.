@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { createDraft, db, expectCode, identities, login, request, serverLogs } from "./helpers";
+
+describe("Course hub: course pages and past papers", () => {
+  it("keeps pages to their owner, releases papers only after results, and shows answers only when released", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(serverLogs()); });
+    const examiner = await login("examiner");
+    const other = await login("examiner2");
+    const member = await login("candidate2");
+    const outsider = await login("candidate");
+    const code = `HUB ${Date.now().toString(36).toUpperCase()}`;
+
+    const draft = await createDraft(examiner, { title: "Course hub midterm", course: `  ${code.toLowerCase()} `, totalMarks: 3, settings: { integrityMode: "standard" } });
+    const single = await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "single", text: "2 + 2", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }] } });
+    expect(single.status, JSON.stringify(single)).toBe(201);
+    const written = await request(draft.questions, { cookie: examiner, method: "POST", data: { type: "written", text: "Explain why 2 + 2 = 4.", topic: "Arithmetic", difficulty: 1, marks: 2, options: [] } });
+    expect(written.status, JSON.stringify(written)).toBe(201);
+    const writtenId = written.data.id as string;
+    expect((await request(`${draft.exam}/copilot/rubrics/${writtenId}`, { cookie: examiner, method: "PUT", data: {
+      criteria: [{ label: "Counts on", points: 1 }, { label: "Explains", points: 1 }], modelAnswer: "Two and two more make four." } })).status).toBe(200);
+    expect((await request(draft.exam + "/publish", { cookie: examiner, method: "POST" })).status).toBe(200);
+    expect((await request(draft.exam + "/enrollments", { cookie: examiner, method: "POST", data: { candidates: [{ candidateId: identities.candidate2 }] } })).status).toBe(200);
+
+    // Pages: examiners only, one per code per examiner, owner only.
+    const page = { code, title: "Course hub statistics", term: "Fall", outcomes: [{ id: "CLO1", text: "Add numbers." }], weeks: [{ week: 1, topic: "Adding", outcomes: ["CLO1"] }] };
+    expectCode(await request("/api/courses", { cookie: member, method: "POST", data: page }), 403, "FORBIDDEN");
+    const created = await request("/api/courses", { cookie: examiner, method: "POST", data: page });
+    expect(created, JSON.stringify(created)).toMatchObject({ status: 201, data: { code } });
+    const courseId = created.data.id as string;
+    expectCode(await request("/api/courses", { cookie: examiner, method: "POST", data: { ...page, code: code.toLowerCase() } }), 409, "COURSE_EXISTS");
+    expectCode(await request(`/api/courses/${courseId}`, { cookie: other }), 403, "FORBIDDEN");
+    expectCode(await request(`/api/courses/${courseId}`, { cookie: other, method: "PUT", data: page }), 403, "FORBIDDEN");
+    const view = await request(`/api/courses/${courseId}`, { cookie: examiner });
+    expect(view).toMatchObject({ status: 200, data: { students: 1, exams: [expect.objectContaining({ id: draft.examId, paper: null, resultsPublished: false })] } });
+
+    // The member sees the course page (the exam's course code matched, trimmed and upper-cased); the outsider does not.
+    expect((await request("/api/candidate/courses", { cookie: member })).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: courseId, papers: 0 })]));
+    expect((await request("/api/candidate/courses", { cookie: outsider })).data).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: courseId })]));
+    expectCode(await request(`/api/candidate/courses/${courseId}`, { cookie: outsider }), 404, "COURSE_NOT_FOUND");
+
+    // Releasing: only after results, only by the owner.
+    const release = (cookie: string, data: object = {}) => request(`/api/courses/${courseId}/papers`, { cookie, method: "POST", data: { examId: draft.examId, ...data } });
+    expectCode(await release(examiner), 409, "RESULTS_NOT_PUBLISHED");
+    await db.query("update exams set results_published = true, ends_at = now() - interval '1 second' where id = $1", [draft.examId]);
+    expectCode(await release(other), 403, "FORBIDDEN");
+
+    // A question still used in an exam whose results are not out needs an explicit acknowledgement.
+    const upcoming = await createDraft(examiner, { title: "Course hub final", course: code, totalMarks: 1, settings: { integrityMode: "standard" } });
+    await db.query(`insert into exam_questions (exam_id, question_id, section_id, position, snapshot)
+      select $1, question_id, $2, 0, snapshot from exam_questions where exam_id = $3 and question_id <> $4`, [upcoming.examId, upcoming.sectionId, draft.examId, writtenId]);
+    const leak = await release(examiner);
+    expectCode(leak, 409, "PAPER_QUESTIONS_IN_USE");
+    expect(JSON.stringify(leak)).toContain("Course hub final");
+    const released = await release(examiner, { acknowledge: true, note: "Good luck." });
+    expect(released.status, JSON.stringify(released)).toBe(200);
+    const paperId = released.data.id as string;
+
+    // Questions only: no answers or criteria reach the candidate (BR-05).
+    const course = await request(`/api/candidate/courses/${courseId}`, { cookie: member });
+    expect(course).toMatchObject({ status: 200, data: { course: { outcomes: [{ id: "CLO1" }] }, papers: [expect.objectContaining({ id: paperId, sat: true, includeAnswers: false })] } });
+    const paper = await request(`/api/candidate/papers/${paperId}`, { cookie: member });
+    expect(paper).toMatchObject({ status: 200, data: { paper: { note: "Good luck.", includeAnswers: false }, questions: [expect.anything(), expect.anything()] } });
+    expect(JSON.stringify(paper.data)).not.toMatch(/isCorrect|answerKey|criteria|modelAnswer/);
+    expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: outsider }), 404, "PAPER_NOT_FOUND");
+    expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: examiner }), 403, "FORBIDDEN");
+
+    // Re-released with answers and criteria: now they show.
+    expect((await release(examiner, { acknowledge: true, includeAnswers: true, includeRubrics: true })).status).toBe(200);
+    const full = await request(`/api/candidate/papers/${paperId}`, { cookie: member });
+    const byType = (type: string) => full.data.questions.find((question: { type: string }) => question.type === type);
+    expect(byType("single").options).toEqual([{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }]);
+    expect(byType("written").rubric).toMatchObject({ criteria: [{ label: "Counts on", points: 1 }, { label: "Explains", points: 1 }], modelAnswer: "Two and two more make four." });
+
+    // Withdrawn papers disappear; the audit log has each step.
+    expectCode(await request(`/api/courses/${courseId}/papers/${draft.examId}`, { cookie: other, method: "DELETE" }), 403, "FORBIDDEN");
+    expect((await request(`/api/courses/${courseId}/papers/${draft.examId}`, { cookie: examiner, method: "DELETE" })).status).toBe(200);
+    expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: member }), 404, "PAPER_NOT_FOUND");
+    const actions = (await db.query<{ action: string }>("select action from audit_log where actor_id = $1 and action like 'past_paper_%' and entity_id = $2",
+      [identities.examiner, draft.examId])).rows.map((row) => row.action);
+    expect(actions.sort()).toEqual(["past_paper_released", "past_paper_released", "past_paper_withdrawn"]);
+  });
+});
