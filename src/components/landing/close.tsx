@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { HeroActions } from "./actions";
 import { WRAP } from "./section";
 
@@ -20,6 +21,10 @@ export function Close() {
         <footer className="mt-24 flex flex-col gap-3 border-t border-border pt-6 text-[13px] text-muted-foreground md:flex-row md:items-center md:justify-between">
           <p>Fairmark · Technoverse 5.0 Web-e-Thon · COMSATS Lahore</p>
           <p>Integrity observations are hints for a person. They never change marks on their own.</p>
+          <nav aria-label="Legal" className="flex gap-1">
+            <Link href="/privacy" className="inline-flex min-h-11 items-center rounded-md px-2 underline-offset-4 hover:text-foreground hover:underline">Privacy</Link>
+            <Link href="/terms" className="inline-flex min-h-11 items-center rounded-md px-2 underline-offset-4 hover:text-foreground hover:underline">Terms</Link>
+          </nav>
         </footer>
       </div>
     </section>

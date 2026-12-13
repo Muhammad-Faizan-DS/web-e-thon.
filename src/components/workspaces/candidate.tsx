@@ -104,7 +104,7 @@ function Results() {
       {results.data?.map((result, index) => <section className="panel result-card" key={result.id}>
         <ResultMood percentage={result.percentage} score={result.score} totalMarks={result.totalMarks} seed={result.id} title={result.title} celebrate={index === 0} />
         <div className="section-row result-details">
-        <div><h2>Your report</h2><p className="muted">Submitted {formatDate(result.submittedAt)}. Scan the QR code or share the link — anyone can check it is genuine.</p></div>
+        <div><h2>Your report</h2><p className="muted">Submitted {formatDate(result.submittedAt)}. Scan the QR code or share the link: anyone can check it is genuine.</p></div>
         <div className="verify-box"><img src={result.qrDataUrl} alt={`QR code to verify ${result.title}`} width={112} height={112} />
           <small>Verification code</small><code>{result.verifyCode.slice(0, 10)}…</code>
           <a href={result.verifyUrl} target="_blank" rel="noreferrer">Open verify page</a>

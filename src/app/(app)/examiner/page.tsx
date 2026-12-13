@@ -22,7 +22,7 @@ export default async function ExaminerDashboard() {
   const count = (status: ExamListRow["status"]) => rows.filter((row) => row.status === status).length;
   const pending = requests.filter((item) => item.status === "pending_examiner").length;
   const live = count("open");
-  const line = live ? <><strong>{live} exam{live === 1 ? " is" : "s are"} live</strong> right now — the monitor is one click away.</>
+  const line = live ? <><strong>{live} exam{live === 1 ? " is" : "s are"} live</strong> right now. The monitor is one click away.</>
     : count("scheduled") ? <>Nothing live yet. <strong>{count("scheduled")}</strong> scheduled and ready to go.</>
       : <>A clean slate. Build your next paper in a few minutes.</>;
 

@@ -19,7 +19,7 @@ const MOODS: Record<Mood["key"], Mood> = {
   legend: {
     key: "legend", tone: "sun", Sticker: TrophySticker, confetti: true,
     headlines: ["You absolutely nailed it!", "Top-of-the-class energy!", "That's a standing-ovation score!"],
-    message: "This is what real preparation looks like. Take a moment to enjoy it — you earned every single mark.",
+    message: "This is what real preparation looks like. Take a moment to enjoy it. You earned every single mark.",
   },
   great: {
     key: "great", tone: "sky", Sticker: RocketSticker, confetti: true,
@@ -28,17 +28,17 @@ const MOODS: Record<Mood["key"], Mood> = {
   },
   passed: {
     key: "passed", tone: "mint", Sticker: SproutSticker,
-    headlines: ["You passed — nice one!", "Passed, and still growing!", "Solid result, well done!"],
+    headlines: ["You passed. Nice one!", "Passed, and still growing!", "Solid result, well done!"],
     message: "You've built a real foundation. Every question you missed is a free lesson for next time, and the feedback below points the way.",
   },
   climb: {
     key: "climb", tone: "coral", Sticker: MountainSticker,
-    headlines: ["Not this time — and that's okay.", "Hey, don't worry about this one.", "This is a starting point, not a verdict."],
-    message: "Honestly? Most people don't get it right on the first try. One result doesn't define you — it just shows you where to aim next. You've got this.",
+    headlines: ["Not this time, and that's okay.", "Hey, don't worry about this one.", "This is a starting point, not a verdict."],
+    message: "Honestly? Most people don't get it right on the first try. One result doesn't define you. It just shows you where to aim next. You've got this.",
     tips: [
       "Start with the questions that lost the most marks below.",
       "Ask your examiner about the one topic that felt the hardest.",
-      "Try a practice exam again in a few days — the second climb is always easier.",
+      "Try a practice exam again in a few days. The second climb is always easier.",
     ],
   },
   pending: {

@@ -59,7 +59,7 @@ export function SiteNav() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
-          <Link href={home ?? "/login"} className="inline-flex h-9 items-center rounded-md bg-foreground px-3.5 text-[13px] font-medium text-background transition-opacity duration-150 hover:opacity-85">
+          <Link href={home ?? "/login"} className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-border-strong px-3.5 text-[13px] font-medium text-foreground transition-colors duration-150 hover:bg-surface-2">
             {home ? "Open your dashboard" : "Sign in"}
           </Link>
         </div>

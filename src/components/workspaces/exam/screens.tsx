@@ -47,13 +47,13 @@ export function FinishedScreen({ attempt, superseded, heading, attemptId, sandbo
   return <section className="panel submitted" aria-live="polite">
     {superseded ? <Heading title="Exam continued elsewhere" note="Your active session is in another tab or device." />
       : attempt.status === "voided" ? <div className="submit-hero tone-lilac"><ShieldSticker className="submit-sticker" />
-        <div><p className="eyebrow">Attempt paused for review</p><h1>Hang tight — a person will look at this.</h1>
+        <div><p className="eyebrow">Attempt paused for review</p><h1>Hang tight. A person will look at this.</h1>
           <p>Nothing is decided automatically. Check the re-attempt status on your dashboard; most requests are answered quickly.</p></div></div>
       : attempt.result ? <ResultMood percentage={attempt.result.percentage} score={attempt.result.score} totalMarks={attempt.result.totalMarks}
         seed={attemptId} title={`${heading} · practice result, marked automatically`} />
       : <div className="submit-hero tone-pink">{!sandbox && <Confetti seed={attemptId.length * 31 + 5} pieces={70} />}<PlaneSticker className="submit-sticker" />
         <div><p className="eyebrow">Submitted</p><h1>{heading} is in. You did it!</h1>
-          <p>Your answers are stored safely on the server. Take a breather — your result appears here as soon as your examiner publishes it.</p></div></div>}
+          <p>Your answers are stored safely on the server. Take a breather. Your result appears here as soon as your examiner publishes it.</p></div></div>}
     {!superseded && attempt.status !== "voided" && <dl className="facts">
       {attempt.submittedAt && <div><dt>Submitted</dt><dd>{new Date(attempt.submittedAt).toLocaleString()}</dd></div>}
       <div><dt>Questions answered</dt><dd>{attempt.palette.filter((item) => item.answered).length} of {attempt.totalQuestions}</dd></div>

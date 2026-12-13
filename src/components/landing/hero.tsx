@@ -4,7 +4,7 @@ import { ProductFrame } from "./product-frame";
 import { HeroNotes } from "./hero-notes";
 import { Workflow } from "./workflow";
 import { WRAP } from "./section";
-import { sparkle, Squiggle } from "@/components/fun/stickers";
+import { Squiggle } from "@/components/fun/stickers";
 
 /**
  * Reading order in seconds: what it is (headline) → what to do (Sign in) beside a hands-on exam sheet → how it works (the journey) →
@@ -14,15 +14,12 @@ export function Hero() {
   return (
     <section aria-labelledby="hero-title" className="relative pt-32 md:pt-44">
       <DotsBackground className="inset-x-0 top-0 bottom-auto h-[46rem] [mask-image:linear-gradient(to_bottom,transparent_8%,rgb(0_0_0/0.55)_34%,black_58%,black_72%,transparent_96%)]" />
-      {/* joy palette colour fields behind the hero collage (quieter in dark) */}
-      <svg aria-hidden viewBox="0 0 600 520" className="pointer-events-none absolute top-20 right-0 hidden h-[34rem] w-[40rem] opacity-90 md:block dark:opacity-35">
+      {/* joy palette colour fields behind the hero collage (light theme only) */}
+      <svg aria-hidden viewBox="0 0 600 520" className="pointer-events-none absolute top-20 right-0 hidden h-[34rem] w-[40rem] opacity-90 md:block dark:md:hidden">
         <circle cx="470" cy="150" r="120" fill="var(--sun)" opacity="0.55" />
         <circle cx="560" cy="380" r="95" fill="var(--pink)" opacity="0.45" />
         <circle cx="300" cy="440" r="60" fill="var(--sky)" opacity="0.45" />
         <circle cx="250" cy="110" r="34" fill="var(--mint)" opacity="0.55" />
-        <path d={sparkle(160, 250, 16)} fill="var(--coral)" />
-        <path d={sparkle(560, 60, 12)} fill="var(--lilac)" />
-        <path d={sparkle(380, 300, 9)} fill="var(--sky)" />
       </svg>
       <div className={`relative z-10 ${WRAP}`}>
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-12">

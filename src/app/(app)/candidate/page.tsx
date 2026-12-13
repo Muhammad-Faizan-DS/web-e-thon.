@@ -39,7 +39,7 @@ export default async function CandidateDashboard() {
   const mood = latest ? moodFor(latest.percentage) : null;
 
   const line = available.length
-    ? <>You have <strong>{available.length} exam{available.length === 1 ? "" : "s"}</strong> open right now. Deep breath — you&apos;ve prepared for this.</>
+    ? <>You have <strong>{available.length} exam{available.length === 1 ? "" : "s"}</strong> open right now. Deep breath, you&apos;ve prepared for this.</>
     : upcoming.length ? <>Nothing open right now. Next up: <strong>{upcoming[0].title}</strong>.</>
       : <>You&apos;re all caught up. Enjoy the calm!</>;
 

@@ -14,8 +14,6 @@ const STEPS = [
   { icon: CertificateQr, title: "Results with proof", who: "Everyone · PDF with a verify code" },
 ] as const;
 const EASE = [0.22, 1, 0.36, 1] as const;
-/** each stop wears its own colour from the joy palette */
-const TONES = ["mint", "sun", "sky", "coral", "pink", "lilac", "mint"] as const;
 
 /**
  * The whole exam journey as one large top-to-bottom path. The line fills as you scroll and a dot rides
@@ -54,7 +52,7 @@ export function Workflow() {
                   <p className="mt-1 text-[14px] text-muted-foreground">{s.who}</p>
                 </motion.div>
                 {/* the stop */}
-                <div className={cn("relative col-start-1 row-start-1 md:col-start-2", `tone-${TONES[i % TONES.length]}`)}>
+                <div className={cn("relative col-start-1 row-start-1 md:col-start-2", "tone-mint")}>
                   <span aria-hidden className="relative grid size-14 place-items-center rounded-full border-2 border-[color-mix(in_oklab,var(--tone)_60%,transparent)] bg-[var(--tone-soft)] text-[var(--tone-ink)] [--pg-accent:var(--tone-ink)] [&_svg]:size-7">
                     <s.icon />
                     <motion.span

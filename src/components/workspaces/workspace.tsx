@@ -222,9 +222,9 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
   const share = attempt?.totalQuestions ? answeredCount / attempt.totalQuestions : 0;
   // calm encouragement that only changes at milestones (no motion, no sound)
   const cheer = !attempt || answeredCount === 0 ? null
-    : share >= 1 ? { tone: "mint", text: "Every question answered — nice work! Review and submit when you're ready." }
+    : share >= 1 ? { tone: "mint", text: "Every question answered. Nice work! Review and submit when you're ready." }
       : share >= 0.5 ? { tone: "sky", text: "Over halfway there. Keep that pace!" }
-        : { tone: "sun", text: "Great start — one question at a time." };
+        : { tone: "sun", text: "Great start. One question at a time." };
 
   return <div className="exam-shell" ref={shell} data-theme={prefs.data?.theme} data-font={prefs.data?.fontSize} onKeyDown={(event) => {
     if (blocked || !question || /INPUT|TEXTAREA|SELECT|BUTTON/.test((event.target as HTMLElement).tagName)) return;

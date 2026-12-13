@@ -16,7 +16,7 @@ export function HeroActions({ className, where = "top" }: { className?: string; 
     <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-4", className)}>
       <Link
         href="/login"
-        className="group inline-flex h-12 items-center gap-2 rounded-xl border-2 border-[var(--sticker-line)] bg-brand px-6 text-[15px] font-semibold text-brand-foreground shadow-[var(--pop-shadow-sm)] transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-x-px hover:-translate-y-px hover:bg-brand-hover hover:shadow-[var(--pop-shadow)] active:translate-x-px active:translate-y-px active:shadow-none"
+        className="group inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-xl border-2 border-[var(--sticker-line)] bg-brand px-6 text-[15px] font-semibold text-brand-foreground shadow-[var(--pop-shadow-sm)] transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-x-px hover:-translate-y-px hover:bg-brand-hover hover:shadow-[var(--pop-shadow)] active:translate-x-px active:translate-y-px active:shadow-none"
       >
         Sign in
         <ArrowRight className="size-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5" aria-hidden />
