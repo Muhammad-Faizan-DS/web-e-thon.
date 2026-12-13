@@ -74,6 +74,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Oversight of every exam
 - Activation keys for any exam: copy, print or regenerate (no email needed)
 - Demo mode: one-click test exams for every candidate scenario
+- Public 3-minute demo at `/demo` (no account): one fictional exam through candidate, viva, examiner and student views, plus **Compare two answers** (`/demo/compare`), English and Roman Urdu answers marked independently; every result labelled Auto-marked, Demo replay or Live AI
 - Approve or reject re-attempt requests
 - Disputes inbox
 - Full audit log
