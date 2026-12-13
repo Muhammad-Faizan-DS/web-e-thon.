@@ -223,6 +223,12 @@
 :where(.portal-root) .viva-note{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 :where(.portal-root) .viva-recorded{margin:8px 0 0}
 :where(.portal-root) .viva-review button.link{background:none;border:0;padding:0;min-height:0;text-decoration:underline;color:inherit;font-weight:600;cursor:pointer}
+/* "Ask, don't accuse": the ask form on an incident, boxed apart from the decision form below it. */
+:where(.portal-root) .incident-ask{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border-radius:12px;border:2px dashed var(--lilac-ink);background:var(--lilac-soft)}
+:where(.portal-root) .incident-ask p{margin:0}
+:where(.portal-root) .incident-ask .inline-check{display:flex;gap:8px;align-items:center;font-weight:600}
+:where(.portal-root) .incident-ask textarea{width:100%}
+:where(.portal-root) .incident-ask button{justify-self:start}
 :where(.portal-root) .viva-question-pick{margin-top:8px;font-weight:400}
 :where(.portal-root) .viva-question-pick select{max-width:100%}
 /* Question checker (PRD §6.6): advisory, so sun not coral. */
