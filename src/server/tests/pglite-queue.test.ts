@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { Client } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
-import { keepBatchesTogether } from "../dev/pglite-queue";
+import { keepBatchesTogether, withoutReadyForQuery } from "../dev/pglite-queue";
 
 /**
  * Regression test for crossed parameterised queries on pglite-socket (see src/server/dev/pglite-queue.ts).
@@ -36,6 +36,49 @@ async function crossedQueries(patched: boolean) {
   await holder.query("commit");
   const results = await Promise.allSettled([fromA, fromB]);
   return results.map((result) => result.status === "fulfilled" ? result.value.rows[0]?.seen : String(result.reason));
+}
+
+/**
+ * Regression test for a failed query desynchronising its client (see src/server/dev/pglite-queue.ts). PGlite sends an
+ * extra ReadyForQuery after an ErrorResponse mid-batch; node-postgres then starts the client's next queued query early
+ * and fails it with "unexpected parseComplete/commandComplete". Each client queues its next query before the failing
+ * one is answered, as a pool, a transaction's ROLLBACK or concurrent requests do, while another client keeps working.
+ */
+async function failedQueries(patched: boolean) {
+  const engine = await PGlite.create();
+  await engine.exec("create table positive (n int not null check (n > 0))");
+  const server = new PGLiteSocketServer({ db: engine, port: 0, host: "127.0.0.1", maxConnections: 10 });
+  if (patched) keepBatchesTogether(server);
+  await server.start();
+  const url = `postgresql://test:test@${server.getServerConn()}/postgres`;
+  const [a, b, other] = [new Client(url), new Client(url), new Client(url)];
+  cleanup = async () => {
+    await Promise.allSettled([a.end(), b.end(), other.end()]);
+    await server.stop();
+    await engine.close();
+  };
+  const clientErrors: string[] = [];
+  for (const client of [a, b, other]) {
+    await client.connect();
+    client.on("error", (error) => clientErrors.push(error.message));
+  }
+  const outcome = (query: Promise<{ rows: unknown[] }>) =>
+    query.then((result) => result.rows, (error: Error) => `error: ${error.message}`);
+
+  const results = await Promise.all([
+    // A failing parameterised query, then the same client's next query.
+    outcome(a.query("select missing_column from positive where n = $1", [1])),
+    outcome(a.query("select $1::int as a", [1])),
+    // A failing insert inside a transaction, then its ROLLBACK (both queued together).
+    outcome(b.query("begin")),
+    outcome(b.query("insert into positive values ($1)", [-1])),
+    outcome(b.query("rollback")),
+    // Another client working normally in between.
+    outcome(other.query("select $1::int as other", [2])),
+    outcome(other.query("select $1::int as other", [3])),
+  ]);
+  const after = await Promise.all([a, b, other].map((client) => outcome(client.query("select $1::int as ok", [4]))));
+  return { results, after, clientErrors, transactionStatus: (b as unknown as { _txStatus: string })._txStatus };
 }
 
 let cleanup: (() => Promise<void>) | undefined;
@@ -86,5 +129,46 @@ describe("pglite-socket query queue", () => {
     }));
     const { rows } = await clients[0].query("select n from counter");
     expect(rows).toEqual([{ n: 8 * 5 }]);
+  });
+
+  it("desynchronises a client after a failed query without the fix (proves the test reproduces the bug)", async () => {
+    const { clientErrors } = await failedQueries(false);
+    expect(clientErrors).toContain("Received unexpected commandComplete message from backend.");
+  });
+
+  it("keeps clients in step after failed queries, in and out of transactions, with keepBatchesTogether", async () => {
+    expect(await failedQueries(true)).toEqual({
+      results: [
+        'error: column "missing_column" does not exist',
+        [{ a: 1 }],
+        [],
+        'error: new row for relation "positive" violates check constraint "positive_n_check"',
+        [],
+        [{ other: 2 }],
+        [{ other: 3 }],
+      ],
+      after: [[{ ok: 4 }], [{ ok: 4 }], [{ ok: 4 }]],
+      clientErrors: [],
+      transactionStatus: "I",
+    });
+  });
+
+  it("drops only ReadyForQuery from a reply, even when messages are split across chunks", () => {
+    const message = (type: string, body: number[]) => {
+      const bytes = new Uint8Array(5 + body.length);
+      bytes[0] = type.charCodeAt(0);
+      new DataView(bytes.buffer).setInt32(1, 4 + body.length);
+      bytes.set(body, 5);
+      return [...bytes];
+    };
+    const error = message("E", [1, 2, 3, 0]);
+    const status = message("S", [65, 0, 66, 0]);
+    const stream = [...error, ...message("Z", ["I".charCodeAt(0)]), ...status];
+    for (let size = 1; size <= stream.length; size++) {
+      const sent: number[] = [];
+      const forward = withoutReadyForQuery((data) => sent.push(...data));
+      for (let i = 0; i < stream.length; i += size) forward(Uint8Array.from(stream.slice(i, i + size)));
+      expect(sent).toEqual([...error, ...status]);
+    }
   });
 });

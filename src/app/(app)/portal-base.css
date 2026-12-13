@@ -229,6 +229,24 @@
 :where(.portal-root) .incident-ask .inline-check{display:flex;gap:8px;align-items:center;font-weight:600}
 :where(.portal-root) .incident-ask textarea{width:100%}
 :where(.portal-root) .incident-ask button{justify-self:start}
+/* Submission receipt: exactly what counted, signed at submission. */
+:where(.portal-root) .receipt-code{font-family:var(--font-mono, ui-monospace, monospace);letter-spacing:.06em;font-weight:700}
+:where(.portal-root) .receipt-code.big{font-size:1.6rem;margin:2px 0 0}
+:where(.portal-root) .receipt-line{margin:12px 0;padding:10px 14px;border-radius:10px;background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .receipt-line a{margin-left:6px;font-weight:600;color:inherit}
+:where(.portal-root) .receipt-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:12px}
+:where(.portal-root) .receipt-check{margin:0;padding:10px 14px;border-radius:10px;font-weight:600;max-width:28rem;display:grid;gap:2px}
+:where(.portal-root) .receipt-check small{font-weight:400}
+:where(.portal-root) .receipt-check.ok{background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .receipt-check.changed{background:var(--coral-soft);color:var(--coral-ink)}
+:where(.portal-root) .receipt .facts dd small{display:block;color:var(--muted);font-weight:400}
+:where(.portal-root) .receipt-items{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:4px}
+:where(.portal-root) .receipt-items li{display:grid;grid-template-columns:3.5rem 9rem 1fr;gap:8px;padding:6px 10px;border-radius:8px;background:var(--surface-2)}
+:where(.portal-root) .receipt-items li[data-answered=false]{color:var(--muted)}
+:where(.portal-root) .receipt-items small{margin-left:8px;color:var(--muted)}
+:where(.portal-root) .receipt-q{font-weight:700}
+:where(.portal-root) .receipt-fingerprint code{word-break:break-all;font-size:.85rem}
+@media print{:where(.portal-root) .receipt .panel{box-shadow:none;break-inside:avoid}:where(.portal-root) .side-nav{display:none!important}}
 /* Written answers that read alike: two answers side by side, shared wording marked. */
 :where(.portal-root) .similar-pair{border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:8px 0;background:var(--surface)}
 :where(.portal-root) .similar-pair summary{cursor:pointer}
