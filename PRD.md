@@ -810,7 +810,7 @@ Warnings never block publishing and nothing is sent to candidates (BR-05).
 
 ### 24.7 AI question generator (owner decision, 13 Dec)
 Examiners can give a **topic** (plus optional students' level, notes, count 1–20 and difficulty) and get draft single-answer questions from Groq's free API (`src/server/question-generator.ts`, `POST /api/exams/:id/sections/:sid/generate`).
-- **Optional and free:** on only when `GROQ_API_KEY` is set (`GROQ_MODEL` overrides the default model). Without a key the method is hidden and the route answers 503 `GENERATOR_OFF`. No billing account is needed.
+- **Optional and free:** on only when `GROQ_API_KEY` is set (`GROQ_MODEL` overrides the default `openai/gpt-oss-120b`; when Groq retires a model the server switches to another available chat model and logs it). Without a key the method is hidden and the route answers 503 `GENERATOR_OFF`. No billing account is needed.
 - **Same rules as any import:** examiner role, exam ownership and an editable exam are checked on the server before the AI is called. Each examiner gets 10 batches per 10 minutes (429 `GENERATOR_LIMIT`), and each batch is written to the audit log (topic and count only).
 - **Only the examiner's own words are sent** (topic, students, notes). No candidate data, no existing questions.
 - **The reply is untrusted:** it is parsed, checked against the normal question contract, de-duplicated, and the options are shuffled on the server so the right answer's position never comes from the model. The prompt asks for balanced options, and the question checker (§24.6) runs on the preview; flagged questions start unticked.

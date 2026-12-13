@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors";
-import { buildPrompt, generateInput, generateQuestions, GROQ_URL, toQuestions } from "../question-generator";
+import { buildPrompt, DEFAULT_MODEL, generateInput, generateQuestions, GROQ_URL, resetModelChoice, toQuestions } from "../question-generator";
 
 const input = generateInput.parse({ topic: "Photosynthesis", level: "Grade 9", count: 3, difficulty: 2, marks: 2 });
 const reply = (questions: unknown) => ({ questions });
@@ -12,7 +12,7 @@ async function code(promise: Promise<unknown>) {
 }
 
 describe("AI question generator", () => {
-  afterEach(() => { delete process.env.GROQ_API_KEY; delete process.env.GROQ_MODEL; });
+  afterEach(() => { delete process.env.GROQ_API_KEY; delete process.env.GROQ_MODEL; resetModelChoice(); });
 
   it("turns the model's reply into single-answer questions with shuffled options", () => {
     const { valid, errors } = toQuestions(reply([
@@ -85,14 +85,30 @@ describe("AI question generator", () => {
     expect(sent?.url).toBe(GROQ_URL);
     expect((sent?.init.headers as Record<string, string>).authorization).toBe("Bearer test-key");
     expect(JSON.parse(String(sent?.init.body))).toMatchObject({ model: "test-model", response_format: { type: "json_object" } });
+    expect(JSON.parse(String(sent?.init.body))).not.toHaveProperty("reasoning_effort");
 
     expect(await code(generateQuestions(input, async () => new Response("slow down", { status: 429 })))).toEqual([429, "GENERATOR_BUSY"]);
     expect(await code(generateQuestions(input, async () => new Response("boom", { status: 500 })))).toEqual([502, "GENERATOR_FAILED"]);
     const groq = (status: number, error: object) => async () => Response.json({ error }, { status });
     expect(await code(generateQuestions(input, groq(401, { code: "invalid_api_key", message: "Invalid API Key" })))).toEqual([503, "GENERATOR_KEY_REFUSED"]);
+    // A retired model with no other model to switch to.
     expect(await code(generateQuestions(input, groq(404, { code: "model_not_found", message: "The model does not exist" })))).toEqual([503, "GENERATOR_MODEL"]);
-    expect(await code(generateQuestions(input, groq(400, { code: "model_decommissioned", message: "decommissioned" })))).toEqual([503, "GENERATOR_MODEL"]);
     expect(await code(generateQuestions(input, async () => Response.json({ choices: [{ message: { content: "not json" } }] })))).toEqual([502, "GENERATOR_FAILED"]);
     expect(await code(generateQuestions(input, async () => { throw new TypeError("offline"); }))).toEqual([502, "GENERATOR_FAILED"]);
+  });
+
+  it("switches to another available model when the chosen one was retired, and remembers it", async () => {
+    process.env.GROQ_API_KEY = "test-key";
+    const asked: string[] = [];
+    const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/models")) return Response.json({ data: [{ id: "whisper-large-v3" }, { id: "openai/gpt-oss-20b", active: true }, { id: "some-new-llama-model" }] });
+      const model = JSON.parse(String(init?.body)).model as string;
+      asked.push(model);
+      if (model === DEFAULT_MODEL) return Response.json({ error: { code: "model_not_found", message: "gone" } }, { status: 404 });
+      return Response.json({ choices: [{ message: { content: JSON.stringify(reply([{ question: "Q?", correct: "R", wrong: ["A", "B", "C"] }])) } }] });
+    }) as typeof fetch;
+    expect((await generateQuestions(input, fetcher)).valid).toHaveLength(1);
+    expect(await generateQuestions(input, fetcher)).toBeTruthy();
+    expect(asked).toEqual([DEFAULT_MODEL, "openai/gpt-oss-20b", "openai/gpt-oss-20b"]);
   });
 });

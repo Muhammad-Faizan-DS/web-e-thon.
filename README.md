@@ -298,7 +298,7 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 | `SEED_PASSWORD` | seed only | Password given to every demo account (12–72 characters). |
 | `SHOW_DEMO_ACCOUNTS` | | `1` turns on demo mode on a deployment (always on in development): demo shortcuts on `/login` and the admin's **Create test exams** and **Delete test exams** buttons. |
 | `GROQ_API_KEY` | | Turns on **Generate with AI** for examiners. A free key from console.groq.com; no billing needed. Leave unset to hide the feature. |
-| `GROQ_MODEL` | | Overrides the Groq model (default `llama-3.3-70b-versatile`). |
+| `GROQ_MODEL` | | Overrides the Groq model (default `openai/gpt-oss-120b`). If Groq retires the model, the server switches to another available one and logs it. |
 | `DEMO_PASSWORD` | | When set, the shortcuts also fill this password. Public demos only — leave unset for a real institution. |
 
 > [!WARNING]
