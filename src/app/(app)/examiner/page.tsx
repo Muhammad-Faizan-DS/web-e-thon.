@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { CalendarClock, FilePen, Inbox, Plus, Radio } from "lucide-react";
-import { inOrder } from "@/server/database";
 import { ExamDirectory, type ExamListRow } from "@/components/workspaces/exam-directory";
 import { requireUser } from "@/components/dashboard/guard";
 import { DashboardHero, DashboardShell, StatGrid } from "@/components/dashboard/shell";
@@ -12,7 +11,7 @@ export const metadata = { title: "Exams" };
 
 export default async function ExaminerDashboard() {
   const user = await requireUser("examiner");
-  const [exams, requests] = await inOrder([listExams(user.id), listRequests(user)]);
+  const [exams, requests] = await Promise.all([listExams(user.id), listRequests(user)]);
   const now = new Date();
   const rows: ExamListRow[] = exams.map((exam) => ({
     id: exam.id, title: exam.title, course: exam.course, examType: exam.examType,

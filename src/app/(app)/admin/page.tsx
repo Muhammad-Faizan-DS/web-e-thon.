@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight, BookOpenCheck, GraduationCap, Inbox, KeyRound, MonitorDot, ScrollText, UserCog, Users } from "lucide-react";
-import { inOrder } from "@/server/database";
 import { Status } from "@/components/workspaces/common";
 import { requireUser } from "@/components/dashboard/guard";
 import { DashboardHero, DashboardShell, StatGrid, ToolLinks } from "@/components/dashboard/shell";
@@ -14,7 +13,7 @@ export const metadata = { title: "Administrator" };
 
 export default async function AdminDashboard() {
   const user = await requireUser("admin");
-  const [accounts, exams, requests] = await inOrder([listAccounts(), listExams(), listRequests(user)]);
+  const [accounts, exams, requests] = await Promise.all([listAccounts(), listExams(), listRequests(user)]);
   const count = (role: string) => accounts.filter((account) => account.role === role && account.active).length;
   const toDecide = requests.filter((item) => item.status === "pending_admin").length;
   const now = new Date();
