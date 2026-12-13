@@ -483,3 +483,41 @@ export const coachPractice = pgTable("coach_practice", {
   answeredAt: time("answered_at"),
 }, (t) => [index("coach_practice_question_idx").on(t.attemptId, t.questionId, t.createdAt),
   foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
+
+/**
+ * Integrity briefing (PRD §24.14): a neutral summary of one attempt's logged events. Every claim cites the event ids it
+ * rests on; possibilities are labelled as such. The examiner may reword any claim (the original wording is kept) and add a
+ * note. It never records a ruling: incidents are still reviewed on their own.
+ */
+export type BriefingClaim = { kind: "observation" | "possibility"; text: string; originalText: string; eventIds: string[] };
+export const integrityBriefings = pgTable("integrity_briefings", {
+  attemptId: uuid("attempt_id").primaryKey().references(() => attempts.id),
+  claims: jsonb("claims").$type<BriefingClaim[]>().notNull(),
+  /** How many events the briefing read, so a later event marks it out of date. */
+  eventCount: integer("event_count").notNull(),
+  source: text("source").$type<"live_ai" | "demo_replay" | "event_log">().notNull(),
+  model: text("model"),
+  note: text("note"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: time("reviewed_at"),
+});
+
+/** Class insights (PRD §24.14): a teaching recap and exercise drafted for one counted finding, editable by the examiner. */
+export type InsightExercise = { question: string; answer: string };
+export const insightRecaps = pgTable("insight_recaps", {
+  examId: uuid("exam_id").notNull().references(() => exams.id),
+  findingKey: text("finding_key").notNull(),
+  /** The counts the recap was drafted from; when the class's counts change the recap is shown as out of date. */
+  count: integer("count").notNull(),
+  total: integer("total").notNull(),
+  recap: text("recap").notNull(),
+  exercise: jsonb("exercise").$type<InsightExercise>().notNull(),
+  source: text("source").$type<"live_ai" | "demo_replay" | "counts_only">().notNull(),
+  model: text("model"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+  editedBy: uuid("edited_by").references(() => users.id),
+  editedAt: time("edited_at"),
+}, (t) => [primaryKey({ columns: [t.examId, t.findingKey] })]);

@@ -85,6 +85,13 @@
       "when": 1797178380397,
       "tag": "0011_learning_coach",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797179575230,
+      "tag": "0012_examiner_insights",
+      "breakpoints": true
     }
   ]
 }

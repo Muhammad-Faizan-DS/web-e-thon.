@@ -7,6 +7,7 @@ import { CopilotBox, CopilotSwitch, type Copilot } from "./grading-copilot";
 import { VivaSwitch, VivaTranscript, type ExamVivas } from "./viva";
 import { CoachSwitch, type ExamCoach } from "./coach";
 import { AgreementPanel } from "./copilot-agreement";
+import { ClassInsights } from "./examiner-insights";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -97,6 +98,7 @@ export function AnalyticsPanel({ examId }: { examId: string }) {
       row.text, row.facility ?? "—", row.discrimination ?? "—", row.skipped === null ? "—" : Math.round(row.skipped * 100) + "%",
       row.mostChosenWrong ?? "—", <span key="flags" className={row.flags.includes("Check answer key") ? "danger" : ""}>{row.flags.join(", ") || "—"}</span>,
     ])} /></section>
+    <ClassInsights examId={examId} />
     <AgreementPanel examId={examId} />
     <section className="panel"><h2>Paper fairness</h2>{fairness.data?.simulations ? <>
       <p>{fairness.data.simulations} simulations · {fairness.data.basis}</p><div className="grid">
