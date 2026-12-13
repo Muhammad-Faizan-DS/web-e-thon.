@@ -7,7 +7,7 @@ import type { QualityReport } from "./question-quality";
 
 type Generated = { row: number; question: { text: string; topic: string; difficulty: 1 | 2 | 3; marks: number; type: "single";
   options: Array<{ id: string; text: string; isCorrect: boolean }> }; source?: string };
-type Preview = { valid: Generated[]; errors: Array<{ row: number; message: string }>; quality: QualityReport;
+type Preview = { valid: Generated[]; errors: Array<{ row: number; message: string }>; quality: QualityReport; rebalanced?: number;
   material?: { name: string; kind: "pdf" | "slides" | "document" | "text"; parts: number; coverage: number } };
 type Source = "topic" | "file";
 
@@ -95,6 +95,7 @@ export function QuestionGenerator({ endpoint, onImported, onCancel }: {
       <strong>{preview.valid.length} generated · {kept.length} ticked to add{preview.errors.length ? ` · ${preview.errors.length} skipped` : ""}</strong>
       {preview.material && <p className="muted">From {preview.material.name}: {preview.material.parts} {PART[preview.material.kind]}{preview.material.coverage < 100
         ? `. The file is long, so the AI read about ${preview.material.coverage}% of its text, spread across all of it. For full coverage, upload one chapter at a time.` : "."}</p>}
+      {Boolean(preview.rebalanced) && <p className="muted">The AI made the right answer the longest option in {preview.rebalanced} {preview.rebalanced === 1 ? "question" : "questions"}, so their wrong answers were rewritten to match. The right answers were not changed.</p>}
       {preview.quality.flagged.length > 0 && <p className="muted">The question checker flagged {preview.quality.flagged.length}. They start unticked: fix them after adding, or leave them out.</p>}
       {preview.errors.length > 0 && <ul className="import-issues">{preview.errors.map((row) => <li key={row.row}>Question {row.row}: {row.message}</li>)}</ul>}
       <ol className="generated-list">{preview.valid.map(({ row, question, source: from }) => <li key={row}>

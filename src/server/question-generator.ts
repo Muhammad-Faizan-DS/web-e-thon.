@@ -53,7 +53,10 @@ export function buildPrompt(input: GenerateInput, material?: SourceText) {
     '{"questions":[{"question":"...","correct":"the one right answer","wrong":["wrong 1","wrong 2","wrong 3"]}]}',
     "Rules for every question:",
     "- Exactly one correct answer and exactly three wrong answers.",
-    "- All four answers about the same length and the same level of detail. The correct answer must not be the longest.",
+    "- Keep answers short: a phrase of at most 12 words, not a full explanation. Put detail in the question, not the answers.",
+    "- Write the correct answer first, then make each wrong answer the same kind of phrase with about the same number of words.",
+    "- The correct answer must NOT be the longest. At least one wrong answer must be longer than the correct answer.",
+    "- Do not add a reason or qualifier (\"because...\", \"which...\") only to the correct answer.",
     "- Wrong answers are believable mistakes a student who half-knows the topic would make, never obviously silly.",
     "- Do not repeat words from the question only in the correct answer.",
     "- Never use \"all of the above\", \"none of the above\", or words like always and never only in wrong answers.",
@@ -172,11 +175,8 @@ async function callGroq(key: string, model: string, system: string, user: string
 const modelGone = (error: GroqError) => error.status === 404 || /model_(not_found|decommissioned)/.test(error.code ?? "")
   || /model.*(not exist|decommission|retired|not found)/i.test(error.message ?? "");
 
-/** Calls Groq (once, or twice when the model was retired). Errors become plain messages; the key never leaves the server. */
-export async function generateQuestions(input: GenerateInput, fetcher: typeof fetch = fetch, material?: SourceText) {
-  const key = groqKey();
-  if (!key) fail(503, "GENERATOR_OFF", "AI question generation is not set up on this server.");
-  const { system, user } = buildPrompt(input, material);
+/** One chat request with the model fallback; returns the parsed JSON reply. Errors become plain messages. */
+async function chat(key: string, system: string, user: string, fetcher: typeof fetch): Promise<unknown> {
   let model = fallbackModel ?? (process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL);
   let result = await callGroq(key, model, system, user, fetcher);
   if (result.error && modelGone(result.error)) {
@@ -201,11 +201,79 @@ export async function generateQuestions(input: GenerateInput, fetcher: typeof fe
     fail(502, "GENERATOR_FAILED", "The AI service could not answer. Try again in a moment.");
   }
   const body = await result.response!.json().catch(() => null) as { choices?: Array<{ message?: { content?: string } }> } | null;
-  let content: unknown;
-  try { content = JSON.parse(body?.choices?.[0]?.message?.content ?? ""); } catch {
-    fail(502, "GENERATOR_FAILED", "The AI reply was not in the expected format. Try again.");
+  try { return JSON.parse(body?.choices?.[0]?.message?.content ?? ""); } catch {
+    return fail(502, "GENERATOR_FAILED", "The AI reply was not in the expected format. Try again.");
   }
-  return toQuestions(content, input, Math.random, input.topic || material?.name.replace(/\.[^.]+$/, ""));
+}
+
+type Draft = ReturnType<typeof toQuestions>["valid"][number];
+const optionLength = (text: string) => text.trim().length;
+/** The "pick the longest option" trick works on this question: the right answer is strictly the longest. */
+export const rightIsLongest = (question: QuestionInput) => {
+  const right = question.options.filter((option) => option.isCorrect).map((option) => optionLength(option.text));
+  const wrong = question.options.filter((option) => !option.isCorrect).map((option) => optionLength(option.text));
+  return right.length === 1 && wrong.length > 0 && right[0] > Math.max(...wrong);
+};
+
+const repairReply = z.object({ fixes: z.array(z.object({ id: z.coerce.number(), wrong: z.array(z.string()) }).passthrough()) });
+
+/**
+ * Second pass for questions where the right answer is the longest option. Only the wrong answers are rewritten, to
+ * lengths the server works out, so the right answer (and which option is right) never changes. A rewrite is kept only
+ * if the right answer is then no longer the longest; otherwise the original stays and the question checker flags it.
+ */
+export async function rebalance(drafts: Draft[], key: string, fetcher: typeof fetch, random = Math.random) {
+  const lopsided = drafts.filter(({ question }) => rightIsLongest(question));
+  if (!lopsided.length) return { drafts, rebalanced: 0 };
+  const items = lopsided.map(({ row, question }) => {
+    const correct = question.options.find((option) => option.isCorrect)!.text;
+    const n = optionLength(correct);
+    return { id: row, question: question.text, correct, wrong: question.options.filter((option) => !option.isCorrect).map((option) => option.text),
+      target: `${Math.max(n - 5, 1)} to ${n + 15} characters, and at least two of them longer than ${n} characters` };
+  });
+  const system = [
+    "You fix multiple-choice questions where the correct answer is the longest option, which lets students guess it.",
+    "For each item, rewrite ONLY the three wrong answers. Never change the question or the correct answer.",
+    "Each wrong answer must stay clearly wrong, be a believable mistake, and match the correct answer's grammar and style.",
+    "Make each wrong answer the length given in \"target\" by adding plausible specific detail, not filler words.",
+    "Reuse some key words from the question in the wrong answers too, so they look as relevant as the correct one.",
+    'Reply with JSON only: {"fixes":[{"id":1,"wrong":["...","...","..."]}]}',
+  ].join("\n");
+  let reply: z.infer<typeof repairReply>;
+  try {
+    reply = repairReply.parse(await chat(key, system, JSON.stringify({ items }), fetcher));
+  } catch (error) {
+    // The first batch is still useful: keep it as it is and let the checker flag what is left.
+    console.warn("Rebalancing generated questions failed", error instanceof Error ? error.message : error);
+    return { drafts, rebalanced: 0 };
+  }
+  const fixes = new Map(reply.fixes.map((fix) => [fix.id, fix.wrong]));
+  let rebalanced = 0;
+  const next = drafts.map((draft) => {
+    const wrongTexts = fixes.get(draft.row);
+    if (!wrongTexts || !rightIsLongest(draft.question)) return draft;
+    const correct = draft.question.options.find((option) => option.isCorrect)!.text;
+    const wrong = [...new Set(wrongTexts.map(clean).filter((text) => text && text.toLowerCase() !== correct.toLowerCase()))].slice(0, 3);
+    if (wrong.length < 3) return draft;
+    const options = shuffle([{ text: correct, isCorrect: true }, ...wrong.map((text) => ({ text, isCorrect: false }))], random)
+      .map((option, i) => ({ id: "abcd"[i], ...option }));
+    const fixed = questionInput.safeParse({ ...draft.question, options });
+    if (!fixed.success || rightIsLongest(fixed.data)) return draft;
+    rebalanced++;
+    return { ...draft, question: fixed.data };
+  });
+  return { drafts: next, rebalanced };
+}
+
+/** Writes questions with Groq, then rebalances any whose right answer is the longest. The key never leaves the server. */
+export async function generateQuestions(input: GenerateInput, fetcher: typeof fetch = fetch, material?: SourceText) {
+  const key = groqKey();
+  if (!key) fail(503, "GENERATOR_OFF", "AI question generation is not set up on this server.");
+  const { system, user } = buildPrompt(input, material);
+  const content = await chat(key, system, user, fetcher);
+  const first = toQuestions(content, input, Math.random, input.topic || material?.name.replace(/\.[^.]+$/, ""));
+  const { drafts, rebalanced } = await rebalance(first.valid, key, fetcher);
+  return { valid: drafts, errors: first.errors, rebalanced };
 }
 
 /** Each examiner may generate this many batches per window, so one class cannot use up the free quota. */
@@ -221,6 +289,7 @@ const GENERATE_WINDOW_MS = 10 * 60_000;
 export async function previewGenerated(examinerId: string, examId: string, sectionId: string, input: GenerateInput,
   fetcher: typeof fetch = fetch, file?: { name: string; bytes: Buffer }) {
   let used: { name: string; kind: string; parts: number; coverage: number } | undefined;
+  let rebalanced = 0;
   const preview = await importIntoSection(examinerId, examId, sectionId, async () => {
     if (!generatorAvailable()) fail(503, "GENERATOR_OFF", "AI question generation is not set up on this server.");
     // The file is only opened once ownership is confirmed; nothing from it is stored.
@@ -234,7 +303,9 @@ export async function previewGenerated(examinerId: string, examId: string, secti
         ...material && { file: material.name.slice(0, 120), kind: material.kind } } });
     });
     if (material && fitted) used = { name: material.name, kind: material.kind, parts: fitted.parts, coverage: fitted.coverage };
-    return { ...await generateQuestions(input, fetcher, fitted && material && { name: material.name, text: fitted.text }), commit: false };
+    const result = await generateQuestions(input, fetcher, fitted && material && { name: material.name, text: fitted.text });
+    rebalanced = result.rebalanced;
+    return { valid: result.valid, errors: result.errors, commit: false };
   });
-  return used ? { ...preview, material: used } : preview;
+  return { ...preview, rebalanced, ...used && { material: used } };
 }

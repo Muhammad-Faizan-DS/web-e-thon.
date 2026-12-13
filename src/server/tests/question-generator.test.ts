@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiError } from "../errors";
-import { buildPrompt, DEFAULT_MODEL, generateInput, generateQuestions, GROQ_URL, resetModelChoice, toQuestions } from "../question-generator";
+import { buildPrompt, DEFAULT_MODEL, generateInput, generateQuestions, GROQ_URL, rebalance, resetModelChoice, rightIsLongest, toQuestions } from "../question-generator";
 
 const input = generateInput.parse({ topic: "Photosynthesis", level: "Grade 9", count: 3, difficulty: 2, marks: 2 });
 const reply = (questions: unknown) => ({ questions });
@@ -66,7 +66,7 @@ describe("AI question generator", () => {
     expect(user).toContain("Teacher's notes: Use pizza examples");
     expect(user).toContain("Write 10 questions.");
     expect(user).not.toContain("Students:");
-    expect(system).toContain("The correct answer must not be the longest");
+    expect(system).toContain("The correct answer must NOT be the longest");
     expect(() => generateInput.parse({ topic: "Fractions", extra: true })).toThrow();
     expect(() => generateInput.parse({ topic: "Fractions", count: 50 })).toThrow();
   });
@@ -110,5 +110,63 @@ describe("AI question generator", () => {
     expect((await generateQuestions(input, fetcher)).valid).toHaveLength(1);
     expect(await generateQuestions(input, fetcher)).toBeTruthy();
     expect(asked).toEqual([DEFAULT_MODEL, "openai/gpt-oss-20b", "openai/gpt-oss-20b"]);
+  });
+
+  describe("rebalancing answers so the longest option is not a giveaway", () => {
+    const content = (value: unknown) => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+    const lopsided = () => toQuestions(reply([
+      { question: "Which enzyme fixes carbon dioxide in the Calvin cycle?", correct: "RuBisCO, which attaches CO2 to ribulose bisphosphate", wrong: ["ATP synthase", "Amylase", "Lipase"] },
+      { question: "Where does the Calvin cycle happen?", correct: "Stroma", wrong: ["Thylakoid membrane", "Nucleus", "Cell wall"] },
+    ]), input).valid;
+
+    it("rewrites only the wrong answers of lopsided questions and keeps the right answer", async () => {
+      const drafts = lopsided();
+      expect(drafts.map(({ question }) => rightIsLongest(question))).toEqual([true, false]);
+      let sent: { items: Array<{ id: number; correct: string; target: string }> } | undefined;
+      const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+        sent = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
+        return content({ fixes: [{ id: 1, wrong: ["ATP synthase, which attaches phosphate to ADP in the stroma", "Amylase, which breaks starch into glucose in the stroma", "Lipase, which splits fats into glycerol"] }] });
+      }) as typeof fetch;
+      const result = await rebalance(drafts, "key", fetcher);
+      expect(sent?.items.map((item) => item.id)).toEqual([1]);
+      expect(sent?.items[0].target).toMatch(/^47 to 67 characters, and at least two of them longer than 52 characters$/);
+      expect(result.rebalanced).toBe(1);
+      const fixed = result.drafts[0].question;
+      expect(rightIsLongest(fixed)).toBe(false);
+      expect(fixed.options.filter((option) => option.isCorrect)).toEqual([expect.objectContaining({ text: "RuBisCO, which attaches CO2 to ribulose bisphosphate" })]);
+      expect(fixed.options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
+      expect(result.drafts[1]).toBe(drafts[1]);
+    });
+
+    it("keeps the original when the rewrite still gives the answer away, repeats it, or the call fails", async () => {
+      const drafts = lopsided();
+      const tooShort = (async () => content({ fixes: [{ id: 1, wrong: ["ATP synthase", "Amylase", "Lipase enzyme"] }] })) as typeof fetch;
+      expect(await rebalance(drafts, "key", tooShort)).toMatchObject({ rebalanced: 0, drafts });
+      const copiesAnswer = (async () => content({ fixes: [{ id: 1, wrong: ["RuBisCO, which attaches CO2 to ribulose bisphosphate", "A much longer wrong answer about something else entirely", "Another long wrong answer that is not right at all"] }] })) as typeof fetch;
+      expect((await rebalance(drafts, "key", copiesAnswer)).rebalanced).toBe(0);
+      const down = (async () => new Response("boom", { status: 500 })) as typeof fetch;
+      expect(await rebalance(drafts, "key", down)).toMatchObject({ rebalanced: 0, drafts });
+    });
+
+    it("makes no second call when no question is lopsided", async () => {
+      let calls = 0;
+      const fetcher = (async () => { calls++; return content({ fixes: [] }); }) as typeof fetch;
+      const drafts = lopsided().slice(1);
+      expect(await rebalance(drafts, "key", fetcher)).toEqual({ drafts, rebalanced: 0 });
+      expect(calls).toBe(0);
+    });
+
+    it("runs as part of generating", async () => {
+      process.env.GROQ_API_KEY = "test-key";
+      const replies = [
+        { questions: [{ question: "Which pigment absorbs light?", correct: "Chlorophyll, the green pigment in chloroplasts", wrong: ["Keratin", "Melanin", "Haemoglobin"] }] },
+        { fixes: [{ id: 1, wrong: ["Keratin, the tough protein found in hair and nails", "Melanin, the dark pigment found in human skin", "Haemoglobin, the red protein carried in blood cells"] }] },
+      ];
+      const fetcher = (async () => content(replies.shift())) as typeof fetch;
+      const result = await generateQuestions(input, fetcher);
+      expect(result.rebalanced).toBe(1);
+      expect(rightIsLongest(result.valid[0].question)).toBe(false);
+      expect(replies).toHaveLength(0);
+    });
   });
 });
