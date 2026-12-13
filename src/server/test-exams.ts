@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 import {
   activationKeys, announcementReads, announcements, answers, attemptQuestions, attempts, disputes, enrollments, examQuestions, examSections, exams,
-  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users,
+  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns,
 } from "../../db/schema";
 import { settings, type BlueprintCell, type ExamSettings, type ExamType } from "@/lib/contracts/core";
 import { audit } from "./admin";
@@ -215,12 +215,18 @@ export function deleteTestExams(actorId: string) {
     if (!examIds.length) return { deleted: 0 };
     const attemptIds = (await tx.select({ id: attempts.id }).from(attempts).where(inArray(attempts.examId, examIds))).map(({ id }) => id);
     const copilot = await copilotTablesReady(tx);
+    const viva = await copilotTablesReady(tx, "viva_sessions");
     if (attemptIds.length) {
       const eventIds = (await tx.select({ id: integrityEvents.id }).from(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds))).map(({ id }) => id);
       if (eventIds.length) await tx.delete(snapshots).where(inArray(snapshots.eventId, eventIds));
       await tx.delete(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds));
       for (const table of [incidents, answers, gradeNotices, reports, gaps, reattemptRequests]) await tx.delete(table).where(inArray(table.attemptId, attemptIds));
       if (copilot) await tx.delete(gradeSuggestions).where(inArray(gradeSuggestions.attemptId, attemptIds));
+      if (viva) {
+        const sessionIds = (await tx.select({ id: vivaSessions.id }).from(vivaSessions).where(inArray(vivaSessions.attemptId, attemptIds))).map(({ id }) => id);
+        if (sessionIds.length) await tx.delete(vivaTurns).where(inArray(vivaTurns.sessionId, sessionIds));
+        await tx.delete(vivaSessions).where(inArray(vivaSessions.attemptId, attemptIds));
+      }
       await tx.delete(attemptQuestions).where(inArray(attemptQuestions.attemptId, attemptIds));
       await tx.delete(attempts).where(inArray(attempts.id, attemptIds));
     }
@@ -231,6 +237,7 @@ export function deleteTestExams(actorId: string) {
     const enrollmentIds = (await tx.select({ id: enrollments.id }).from(enrollments).where(inArray(enrollments.examId, examIds))).map(({ id }) => id);
     if (enrollmentIds.length) await tx.delete(activationKeys).where(inArray(activationKeys.enrollmentId, enrollmentIds));
     await tx.delete(enrollments).where(inArray(enrollments.examId, examIds));
+    if (viva) await tx.delete(vivaSettings).where(inArray(vivaSettings.examId, examIds));
     if (copilot) {
       await tx.delete(rubrics).where(inArray(rubrics.examId, examIds));
       await tx.delete(examAiSettings).where(inArray(examAiSettings.examId, examIds));

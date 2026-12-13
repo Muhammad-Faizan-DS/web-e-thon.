@@ -204,6 +204,27 @@
 :where(.portal-root) .warning-text{color:var(--sun-ink);font-weight:600}
 @media (prefers-reduced-motion:no-preference){:where(.portal-root) .copilot-answer mark{transition:box-shadow .15s}}
 @media (max-width:700px){:where(.portal-root) .rubric-row{grid-template-columns:1fr}}
+/* Typed viva (PRD §24.10) */
+:where(.portal-root) .viva-prompt{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:14px 0;padding:14px 16px;border-radius:12px;background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .viva-prompt p{margin:4px 0 0}
+:where(.portal-root) .viva-exam-question{font-weight:600;margin:0 0 12px}
+:where(.portal-root) .viva-transcript{list-style:none;padding:0;margin:12px 0;display:grid;gap:12px}
+:where(.portal-root) .viva-transcript li{padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+:where(.portal-root) .viva-q,:where(.portal-root) .viva-current{margin:0 0 6px;font-weight:600}
+:where(.portal-root) .viva-current{font-size:1.05rem;padding:12px 14px;border-radius:10px;background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .viva-a{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+:where(.portal-root) .viva-tag{display:block;margin-bottom:4px;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.85}
+:where(.portal-root) .viva-turn{display:grid;gap:8px}
+:where(.portal-root) .viva-turn textarea{width:100%;font:inherit}
+:where(.portal-root) .viva-turn .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+:where(.portal-root) .viva-done{padding:12px 14px;border-radius:10px;background:var(--mint-soft);color:var(--mint-ink);font-weight:600}
+:where(.portal-root) .viva-review{margin:12px 0;padding:12px 14px;border-radius:12px;border:2px dashed var(--lilac-ink);background:var(--lilac-soft)}
+:where(.portal-root) .viva-review .viva-transcript li{background:var(--surface)}
+:where(.portal-root) .viva-note{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+:where(.portal-root) .viva-recorded{margin:8px 0 0}
+:where(.portal-root) .viva-review button.link{background:none;border:0;padding:0;min-height:0;text-decoration:underline;color:inherit;font-weight:600;cursor:pointer}
+:where(.portal-root) .viva-question-pick{margin-top:8px;font-weight:400}
+:where(.portal-root) .viva-question-pick select{max-width:100%}
 /* Question checker (PRD §6.6): advisory, so sun not coral. */
 :where(.portal-root) .question-list>li small.quality-flag{color:var(--sun-ink);background:var(--sun-soft);border-radius:6px;padding:3px 8px;width:fit-content}
 :where(.portal-root) .question-quality{margin-top:16px}

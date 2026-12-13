@@ -4,6 +4,7 @@ import { DataTable, Feedback, formatDate } from "./common";
 import { request, useAction, useResource } from "./client";
 import type { ExamDetail } from "./exam-builder";
 import { CopilotBox, CopilotSwitch, type Copilot } from "./grading-copilot";
+import { VivaSwitch, VivaTranscript, type ExamVivas } from "./viva";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -19,6 +20,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
   const api = "/api/exams/" + exam.id;
   const grade = useResource<Grading>(api + "/grading");
   const copilot = useResource<Copilot>(api + "/copilot");
+  const vivas = useResource<ExamVivas>(api + "/viva");
   const job = useAction(async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); });
   const afterCopilot = async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); };
   const data = grade.data;
@@ -29,13 +31,18 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
     {data && <><p className="muted">{data.published ? "Results are published." : data.windowEnded ? "Exam window closed." : "Results can be published after the exam window closes."}</p>
       <p>{data.blockers.ungraded} written to grade · {data.blockers.unreviewed} incidents to review · {data.blockers.inProgress} active · {data.blockers.pendingRequests} requests pending</p>
       <CopilotSwitch examId={exam.id} copilot={copilot.data} reload={copilot.reload} />
+      <VivaSwitch examId={exam.id} vivas={vivas.data} reload={vivas.reload} />
       {!data.attempts.length && <p className="empty">No candidate submissions yet.</p>}
       {data.attempts.map((attempt) => <details key={attempt.id}><summary>{attempt.candidate} · {attempt.score === null ? "Grading pending" : `${attempt.score} / ${exam.totalMarks}`}</summary>
         {attempt.questions.map((item) => <article className="panel" key={item.qid}>
           <p className="grading-label">Question {item.position}</p><h3>{item.text}</h3>
           <p className="grading-label">Student&apos;s answer</p>
           <p className="grading-answer">{Array.isArray(item.response) ? item.response.join(", ") : item.response ?? "Unanswered"}</p>
-          <p className="grading-awarded">Awarded {item.awarded ?? "pending"} / {item.marks}</p>
+          <p className="grading-awarded">Written mark: {item.awarded ?? "pending"} / {item.marks}</p>
+          {(() => {
+            const session = vivas.data?.sessions.find((row) => row.attemptId === attempt.id && row.questionId === item.qid);
+            return session && <VivaTranscript examId={exam.id} session={session} reload={vivas.reload} />;
+          })()}
           {item.type === "written" && <details><summary>Answer activity</summary>
             <DataTable headers={["Time", "Characters", "Activity"]} rows={[...(item.editTimeline ?? []).map((line) => [formatDate(line.at), line.chars, "Saved"]),
               ...item.blockedPastes.map((line) => [formatDate(line.at), line.meta?.chars ?? "—", line.type === "text_inserted" ? "Large insert without paste" : "Paste blocked"])]} /></details>}

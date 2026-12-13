@@ -31,6 +31,11 @@ export default function Privacy() {
           written answer is sent to Groq&apos;s AI service with your name, email addresses and phone numbers removed. The suggestion is a draft
           your examiner checks; your mark is always their decision.
         </li>
+        <li>
+          <strong>A short typed viva,</strong> only on exams whose examiner turns it on: after you submit, you can answer one or two questions about
+          your written answer. To write those questions, the exam question, your answer and your replies are sent to Groq&apos;s AI service with your
+          name, email addresses and phone numbers removed. Your examiner reads the replies; they do not change your mark by themselves.
+        </li>
         <li><strong>An audit log</strong> of administrative actions such as grading changes, so every decision can be traced.</li>
       </ul>
       <h2>Who can see it</h2>

@@ -6,13 +6,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { answers, attemptQuestions, attempts, enrollments, examQuestions, examSections, exams, questions, rubrics } from "../../db/schema";
+import { answers, attemptQuestions, attempts, enrollments, examQuestions, examSections, exams, questions, rubrics, vivaSettings } from "../../db/schema";
 import { settings } from "@/lib/contracts/core";
 import type { Tx } from "./database";
 
 export const COPILOT_DEMO_TITLE = "Test — Grading copilot (fraud precision)";
 /** Same marker as the other test exams, so the admin's "Delete test exams" removes this one too. */
-const instructions = "Test scenario. Grading copilot demo: open Grading, choose a candidate and press Suggest marks beside the written answer.";
+const instructions = "Test scenario. Grading copilot and viva demo: the candidate answers a short viva from their dashboard; the examiner opens Grading, reads it and presses Suggest marks.";
 
 export const DEMO_QUESTION = "A shop's fraud filter flagged 10 orders last week. Investigators confirmed that 8 of the flagged orders were fraud, "
   + "and found 12 more fraudulent orders that the filter missed. Calculate the filter's precision and explain what the number tells the shop.";
@@ -71,9 +71,9 @@ export function demoReply(questionText: string, answer: string) {
   return DEMO_ANSWERS.find((item) => normal(item.answer) === normal(answer))?.reply;
 }
 
-/** True when the copilot's tables exist (the production migration is run by hand). */
-export async function copilotTablesReady(tx: Tx) {
-  const result = await tx.execute(sql`select to_regclass('public.grade_suggestions') is not null as ready`);
+/** True when a table exists (the production migrations are run by hand). Defaults to the copilot's suggestions table. */
+export async function copilotTablesReady(tx: Tx, table = "grade_suggestions") {
+  const result = await tx.execute(sql`select to_regclass(${"public." + table}) is not null as ready`);
   return Boolean((result.rows[0] as { ready?: boolean } | undefined)?.ready);
 }
 
@@ -103,6 +103,10 @@ export async function seedCopilotDemo(tx: Tx, examinerId: string, candidateIds: 
       modelAnswer: DEMO_MODEL_ANSWER, authorId: examinerId });
   } else {
     [{ sectionId }] = await tx.select({ sectionId: examQuestions.sectionId }).from(examQuestions).where(eq(examQuestions.examId, exam.id));
+  }
+  // Typed viva (PRD §24.10) on the same answer, when its tables exist. An examiner's later choice is kept.
+  if (await copilotTablesReady(tx, "viva_settings")) {
+    await tx.insert(vivaSettings).values({ examId: exam.id, enabled: true, questionId: question.id, updatedBy: examinerId }).onConflictDoNothing();
   }
   const start = new Date(exam.startsAt.getTime() + 3_600_000);
   const end = new Date(start.getTime() + 20 * 60_000);

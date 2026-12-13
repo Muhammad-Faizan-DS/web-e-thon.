@@ -359,3 +359,41 @@ export const gradeSuggestions = pgTable("grade_suggestions", {
   decidedAt: time("decided_at"),
 }, (t) => [index("grade_suggestions_answer_idx").on(t.attemptId, t.questionId, t.createdAt),
   foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
+
+/**
+ * Typed viva (PRD §24.10): after submitting, a candidate answers one or two follow-up questions about one written answer.
+ * The transcript is evidence for the examiner, kept apart from the written mark; it never changes a score on its own.
+ */
+export const vivaSettings = pgTable("viva_settings", {
+  examId: uuid("exam_id").primaryKey().references(() => exams.id),
+  enabled: boolean("enabled").notNull().default(false),
+  /** The written question the viva is about; null = the written question worth the most marks. */
+  questionId: uuid("question_id").references(() => questions.id),
+  updatedBy: uuid("updated_by").notNull().references(() => users.id),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+export const vivaSessions = pgTable("viva_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  attemptId: uuid("attempt_id").notNull().unique(),
+  questionId: uuid("question_id").notNull(),
+  status: text("status").$type<"open" | "completed">().notNull().default("open"),
+  createdAt: time("created_at").notNull().defaultNow(),
+  completedAt: time("completed_at"),
+  /** The examiner's separate viva record: it sits beside the written mark and never changes it. */
+  reviewOutcome: text("review_outcome").$type<"consistent" | "follow_up">(),
+  reviewNote: text("review_note"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: time("reviewed_at"),
+}, (t) => [foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
+
+export const vivaTurns = pgTable("viva_turns", {
+  sessionId: uuid("session_id").notNull().references(() => vivaSessions.id),
+  turn: integer("turn").notNull(),
+  question: text("question").notNull(),
+  source: text("source").$type<"live_ai" | "prepared">().notNull(),
+  model: text("model"),
+  askedAt: time("asked_at").notNull().defaultNow(),
+  answer: text("answer"),
+  answeredAt: time("answered_at"),
+}, (t) => [primaryKey({ columns: [t.sessionId, t.turn] }), check("viva_turn_range", sql`${t.turn} between 1 and 3`)]);
