@@ -12,6 +12,7 @@ let using: Promise<CameraSession> | undefined;
 async function openCamera() {
   if (camera?.stream.getVideoTracks().some((track) => track.readyState === "live")) return camera;
   if (using) return using;
+  stopCamera(); // a camera that was unplugged or turned off: release it before opening it again
   using = (async () => {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access requires a supported browser over HTTPS or localhost.");
     const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 }, audio: false });
@@ -122,47 +123,56 @@ const persistFor: Record<Exclude<CameraSignal, "camera_return">, number> = {
 /**
  * Checks the camera every 1.5 s during the exam. A problem is reported once it has lasted long enough (persistFor),
  * then at most once per 20 s for each kind of problem (PRD §9). `cleared` is called when the candidate is back in view.
+ * A camera that cannot be used (blocked after a refresh, unplugged, turned off) counts as "no face": it is reported with
+ * no frames, which starts the server's absence clock, and the camera is retried every 10 s until it works again.
  */
 export async function monitorCamera(video: HTMLVideoElement, warning: (signal: CameraSignal, frames: string[]) => void, cleared?: () => void) {
-  const active = await prepareVideo(video);
+  let active: CameraSession | undefined;
+  let lastTry = 0;
+  const live = () => Boolean(active?.stream.getVideoTracks().some((track) => track.readyState === "live"));
+  async function reopen() {
+    if (live() || performance.now() - lastTry < 10_000) return;
+    lastTry = performance.now();
+    try { active = await prepareVideo(video); } catch { active = undefined; }
+  }
+  await reopen();
   let current: CameraSignal | null = null;
   let since = 0;
   const lastSent = new Map<CameraSignal, number>();
-  let recording = false;
+  let busy = false;
   let cancelled = false;
   let absent = false;
   let warned = false;
   const timer = setInterval(async () => {
-    if (recording || cancelled || video.readyState < 2) return;
-    const signal = detect(video, active.detector);
-    const now = performance.now();
-    if (signal !== current) { current = signal; since = now; }
-    if (!signal) {
-      // Tell the server the face is back so the 10-minute absence clock stops.
-      if (absent) { absent = false; warning("camera_return", []); }
-      else if (warned) cleared?.();
-      warned = false;
-      return;
-    }
-    if (signal !== "camera_no_face" && absent) { absent = false; warning("camera_return", []); }
-    if (now - since < persistFor[signal as keyof typeof persistFor] || now - (lastSent.get(signal) ?? -Infinity) < 20_000) return;
-    recording = true;
+    if (busy || cancelled) return;
+    busy = true;
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 320; canvas.height = 240;
-      const context = canvas.getContext("2d");
-      if (!context) return;
+      await reopen();
+      const usable = live() && video.readyState >= 2;
+      const signal = usable ? detect(video, active!.detector) : "camera_no_face";
+      const now = performance.now();
+      if (signal !== current) { current = signal; since = now; }
+      if (!signal) {
+        // Tell the server the face is back so the 10-minute absence clock stops.
+        if (absent) { absent = false; warning("camera_return", []); }
+        else if (warned) cleared?.();
+        warned = false;
+        return;
+      }
+      if (signal !== "camera_no_face" && absent) { absent = false; warning("camera_return", []); }
+      if (now - since < persistFor[signal as keyof typeof persistFor] || now - (lastSent.get(signal) ?? -Infinity) < 20_000) return;
       const frames: string[] = [];
-      for (let i = 0; i < 3 && !cancelled; i++) {
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        frames.push(canvas.toDataURL("image/jpeg", 0.5));
+      const context = usable ? Object.assign(document.createElement("canvas"), { width: 320, height: 240 }).getContext("2d") : null;
+      for (let i = 0; context && i < 3 && !cancelled; i++) {
+        context.drawImage(video, 0, 0, 320, 240);
+        frames.push(context.canvas.toDataURL("image/jpeg", 0.5));
         if (i < 2) await new Promise((resolve) => setTimeout(resolve, 200));
       }
       if (!cancelled) warning(signal, frames);
       if (signal === "camera_no_face") absent = true;
       warned = true;
       lastSent.set(signal, now);
-    } finally { recording = false; }
+    } finally { busy = false; }
   }, 1_500);
   return () => { cancelled = true; clearInterval(timer); stopCamera(); };
 }

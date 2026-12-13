@@ -103,6 +103,12 @@ export async function recordSignal(tx: Tx, attempt: Attempt, now: Date, input: E
   }
   const camera = input.type.startsWith("camera_");
   if ((input.frames && !camera) || (camera && !attempt.settings.cameraCheck)) fail(400, "INVALID_SIGNAL", "This signal is unavailable.");
+  // A candidate excused from the camera is never watched: their camera signals (and the absence clock) do not apply.
+  if (camera && attempt.enrollmentId) {
+    const [excused] = await tx.select({ id: enrollments.id }).from(enrollments)
+      .where(and(eq(enrollments.id, attempt.enrollmentId), eq(enrollments.cameraException, true)));
+    if (excused) fail(400, "INVALID_SIGNAL", "This signal is unavailable.");
+  }
   if (input.frames && input.frames.some((frame) => {
     const file = Buffer.from(frame.slice("data:image/jpeg;base64,".length), "base64");
     return file.length < 4 || file.length > 52_500 || file.readUInt16BE(0) !== 0xffd8 || file.readUInt16BE(file.length - 2) !== 0xffd9;

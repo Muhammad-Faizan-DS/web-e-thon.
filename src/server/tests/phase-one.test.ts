@@ -840,6 +840,13 @@ describe("SecureExam HTTP API", () => {
     await signal("camera_return");
     expect(await absentSince()).toBeNull();
 
+    // A candidate excused from the camera is not watched: their camera signals are refused and start no absence clock.
+    const excuse = (on: boolean) => engine!.query("update enrollments set camera_exception = $2 where id = (select enrollment_id from attempts where id = $1)", [started.data.id, on]);
+    await excuse(true);
+    expectCode(await signal("camera_no_face"), 400, "INVALID_SIGNAL");
+    expect(await absentSince()).toBeNull();
+    await excuse(false);
+
     await signal("camera_no_face");
     await engine!.query("update attempts set camera_absent_since = now() - interval '11 minutes' where id = $1", [started.data.id]);
     const beat = await request(a + "/heartbeat", { cookie: candidate, method: "POST", data: { sessionId } });
@@ -1819,5 +1826,26 @@ describe("SecureExam HTTP API", () => {
     expectCode(await create(admin, {}), 409, "DEMO_DATA_MISSING");
     const titles = (await request("/api/exams", { cookie: admin })).data.map(({ title }: { title: string }) => title);
     expect(titles.filter((title: string) => title.startsWith("Test — ") || title.startsWith("Camera check — "))).toEqual([]);
-  }, 60_000);
+
+    // Delete: a started test exam goes with its attempt and evidence; an exam made by hand stays.
+    const question = { type: "single", text: "2 + 2?", topic: "Arithmetic", difficulty: 1, marks: 2,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }] };
+    const testDraft = await createDraft(examiner, { title: "Test — Delete me", instructions: "Test scenario. Try deleting it.", totalMarks: 2, settings: {} });
+    expect((await request(testDraft.questions, { cookie: examiner, method: "POST", data: question })).status).toBe(201);
+    const live = await activate(examiner, testDraft);
+    const otherCandidate = await login("candidate2");
+    const started = await live.start(otherCandidate);
+    expect(started.status, JSON.stringify(started)).toBe(201);
+    const signal = await request(`/api/attempts/${started.data.id}/events`, { cookie: otherCandidate, method: "POST",
+      data: { sessionId: started.data.sessionId, type: "fullscreen_exit" } });
+    expect(signal.status, JSON.stringify(signal)).toBe(200);
+    const handMade = await createDraft(examiner, { title: "Camera quiz made by hand", instructions: "Real exam.", totalMarks: 2, settings: {} });
+    expectCode(await request("/api/admin/test-exams", { cookie: examiner, method: "DELETE" }), 403, "FORBIDDEN");
+    expect(await request("/api/admin/test-exams", { cookie: admin, method: "DELETE" })).toMatchObject({ status: 200, data: { deleted: 1 } });
+    const left = (await request("/api/exams", { cookie: admin })).data.map(({ id }: { id: string }) => id);
+    expect(left).toContain(handMade.examId);
+    expect(left).not.toContain(testDraft.examId);
+    expectCode(await request(`/api/attempts/${started.data.id}`, { cookie: otherCandidate }), 403, "FORBIDDEN");
+    expect(await request("/api/admin/test-exams", { cookie: admin, method: "DELETE" })).toMatchObject({ status: 200, data: { deleted: 0 } });
+  }, 90_000);
 });

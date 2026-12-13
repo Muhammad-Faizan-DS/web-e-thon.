@@ -239,6 +239,8 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
     document.addEventListener("fullscreenchange", fullscreen);
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("blur", blur); window.addEventListener("focus", returnToExam); window.addEventListener("pagehide", hidden);
+    // Leaving fullscreen during the start countdown happens before these listeners exist: count it now.
+    if (fullscreenRequired && !document.fullscreenElement && (!awayRef.current || awayRef.current.back !== null)) reportAway("fullscreen_exit");
     return () => {
       document.removeEventListener("fullscreenchange", fullscreen); document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("blur", blur); window.removeEventListener("focus", returnToExam); window.removeEventListener("pagehide", hidden);
@@ -299,6 +301,7 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
     let stopped = false;
     void monitorCamera(video.current, (type, frames) => {
       setNotice(type === "camera_return" ? "Thanks, your face is visible again."
+        : type === "camera_no_face" && !frames.length ? "Your camera is off or blocked. Turn it back on and allow it for this site: after 10 minutes without it the attempt is voided for review."
         : type === "camera_no_face" ? "No face detected. Stay in view: after 10 minutes away the attempt is voided for review."
         : type === "camera_multiple_faces" ? "More than one person is in view. This is flagged for your examiner." : "Center your face in the camera.");
       void signal(type, frames.length ? { frames } : {});

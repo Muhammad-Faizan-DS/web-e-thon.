@@ -293,7 +293,7 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 | `CRON_SECRET` | ✅ | Authorizes the optional expiry sweeper `/api/cron/finalize`. |
 | `AUTH_URL` | | Pins one public origin for report links; otherwise the request host is used. |
 | `SEED_PASSWORD` | seed only | Password given to every demo account (12–72 characters). |
-| `SHOW_DEMO_ACCOUNTS` | | `1` turns on demo mode on a deployment (always on in development): demo shortcuts on `/login` and the admin's **Create test exams** button. |
+| `SHOW_DEMO_ACCOUNTS` | | `1` turns on demo mode on a deployment (always on in development): demo shortcuts on `/login` and the admin's **Create test exams** and **Delete test exams** buttons. |
 | `DEMO_PASSWORD` | | When set, the shortcuts also fill this password. Public demos only — leave unset for a real institution. |
 
 > [!WARNING]
@@ -309,7 +309,7 @@ Open <http://localhost:3000> and sign in with one of the [demo accounts](#-demo-
 
 `pnpm db:seed` creates an administrator, two examiners, 40 fictional candidates, 60 questions, and completed, live, upcoming and practice exams — including a question with a deliberately wrong answer key and a colluding pair so the analytics have something to find. It refuses to run with `NODE_ENV=production`.
 
-**Test every scenario.** To try each candidate path as `candidate@example.test`, add one exam per scenario with a key for each. The easy way: sign in as the admin, open **Activation keys** and press **Create test exams** (shown in demo mode: always in development, and on a deployment with `SHOW_DEMO_ACCOUNTS=1`). The table lists every exam, its key and what to try. From a terminal, the same thing is:
+**Test every scenario.** To try each candidate path as `candidate@example.test`, add one exam per scenario with a key for each. The easy way: sign in as the admin, open **Activation keys** and press **Create test exams** (shown in demo mode: always in development, and on a deployment with `SHOW_DEMO_ACCOUNTS=1`). The table lists every exam, its key and what to try. **Delete test exams** (same page) removes them again with their attempts, keys and incidents; exams made by hand are never touched. From a terminal, creating them is:
 
 ```bash
 pnpm db:seed:scenarios

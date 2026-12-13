@@ -10,8 +10,11 @@
  * as "Test — Practice (2)", because each exam allows one attempt.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { activationKeys, attempts, enrollments, examQuestions, examSections, exams, questions, users } from "../../db/schema";
+import { and, eq, inArray, like, or } from "drizzle-orm";
+import {
+  activationKeys, announcementReads, announcements, answers, attemptQuestions, attempts, disputes, enrollments, examQuestions, examSections, exams,
+  gaps, gradeNotices, incidents, integrityEvents, questions, reattemptRequests, reports, snapshots, users,
+} from "../../db/schema";
 import { settings, type BlueprintCell, type ExamSettings, type ExamType } from "@/lib/contracts/core";
 import { audit } from "./admin";
 import { database } from "./database";
@@ -101,6 +104,9 @@ const plans: Plan[] = [
     settings: { integrityMode: "review", cameraCheck: true }, blueprint: mixed, enrollment: { cameraException: true } },
 ];
 
+/** Every generated exam's instructions start with this; it is how deleteTestExams recognises them. */
+const marker = "Test scenario.";
+
 export type TestExam = { examId: string; title: string; key: string | null; test: string };
 
 /**
@@ -156,7 +162,7 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
           ? plan.blueprint.reduce((sum, cell) => sum + cell.count * pool.find((q) => q.topic === cell.topic && q.difficulty === cell.difficulty)!.marks, 0)
           : chosenBySection.flat().reduce((sum, q) => sum + q.marks, 0);
         [exam] = await tx.insert(exams).values({
-          title, instructions: `Test scenario. ${plan.test}`, examType: plan.examType, course, durationMin: plan.durationMin,
+          title, instructions: `${marker} ${plan.test}`, examType: plan.examType, course, durationMin: plan.durationMin,
           startsAt, endsAt, examinerId: examiner.id, totalMarks, status: "published",
           settings: settings.parse({ ...plan.settings, blueprint: plan.blueprint ?? [] }),
         }).returning();
@@ -185,5 +191,42 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
     }
     if (actorId) await audit(tx, actorId, "test_exams_created", "user", candidate.id, { after: { exams: created.length, cameraOnly } });
     return created;
+  });
+}
+
+/**
+ * Deletes every test exam with everything recorded on it (attempts, answers, integrity evidence, keys…).
+ * A test exam is one owned by the demo examiner whose instructions carry the test marker, or an older
+ * "Camera check — …" exam from the retired camera seed. Exams anyone made by hand never match.
+ */
+export function deleteTestExams(actorId: string) {
+  return database().transaction(async (tx) => {
+    const [examiner] = await tx.select({ id: users.id }).from(users).where(and(eq(users.email, demoExaminerEmail), eq(users.role, "examiner")));
+    if (!examiner) return { deleted: 0 };
+    const found = await tx.select({ id: exams.id }).from(exams).where(and(eq(exams.examinerId, examiner.id),
+      or(like(exams.instructions, `${marker}%`), like(exams.title, "Camera check — %"))));
+    const examIds = found.map(({ id }) => id);
+    if (!examIds.length) return { deleted: 0 };
+    const attemptIds = (await tx.select({ id: attempts.id }).from(attempts).where(inArray(attempts.examId, examIds))).map(({ id }) => id);
+    if (attemptIds.length) {
+      const eventIds = (await tx.select({ id: integrityEvents.id }).from(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds))).map(({ id }) => id);
+      if (eventIds.length) await tx.delete(snapshots).where(inArray(snapshots.eventId, eventIds));
+      await tx.delete(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds));
+      for (const table of [incidents, answers, gradeNotices, reports, gaps, reattemptRequests]) await tx.delete(table).where(inArray(table.attemptId, attemptIds));
+      await tx.delete(attemptQuestions).where(inArray(attemptQuestions.attemptId, attemptIds));
+      await tx.delete(attempts).where(inArray(attempts.id, attemptIds));
+    }
+    const notices = (await tx.select({ id: announcements.id }).from(announcements).where(inArray(announcements.examId, examIds))).map(({ id }) => id);
+    if (notices.length) await tx.delete(announcementReads).where(inArray(announcementReads.announcementId, notices));
+    await tx.delete(announcements).where(inArray(announcements.examId, examIds));
+    await tx.delete(disputes).where(inArray(disputes.examId, examIds));
+    const enrollmentIds = (await tx.select({ id: enrollments.id }).from(enrollments).where(inArray(enrollments.examId, examIds))).map(({ id }) => id);
+    if (enrollmentIds.length) await tx.delete(activationKeys).where(inArray(activationKeys.enrollmentId, enrollmentIds));
+    await tx.delete(enrollments).where(inArray(enrollments.examId, examIds));
+    await tx.delete(examQuestions).where(inArray(examQuestions.examId, examIds));
+    await tx.delete(examSections).where(inArray(examSections.examId, examIds));
+    await tx.delete(exams).where(inArray(exams.id, examIds));
+    await audit(tx, actorId, "test_exams_deleted", "user", examiner.id, { after: { exams: examIds.length, attempts: attemptIds.length } });
+    return { deleted: examIds.length };
   });
 }

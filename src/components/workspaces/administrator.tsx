@@ -69,16 +69,26 @@ function TestExams({ onCreated }: { onCreated: () => Promise<void> }) {
       setCreated(result.data);
     }, "Test exams ready. Earlier keys for these exams no longer work.");
   };
+  const remove = () => {
+    if (!window.confirm("Delete every test exam, with all attempts, answers and evidence recorded on them? Exams made by hand are not touched.")) return;
+    void job.run(async () => {
+      const result = await request<{ deleted: number }>("/api/admin/test-exams", "DELETE");
+      setCreated([]);
+      return result;
+    }, "Test exams deleted.");
+  };
   const copy = () => void navigator.clipboard.writeText(created.map(({ title, key }) => `${title}\t${key ?? "no key needed"}`).join("\n"))
     .then(() => job.run(async () => {}, "Keys copied to the clipboard."));
   return <section className="panel no-print"><div className="section-row"><h2>Create test exams</h2>
     {created.length > 0 && <div className="actions"><button onClick={copy}>Copy all keys</button></div>}</div>
     <p className="muted">Demo tool: one exam per candidate scenario (practice, each integrity mode, multi-select marking, timers, extra time, camera…),
-      enrolled for the candidate below with a fresh key each. Run it again any time: exams they already sat get a new copy.</p>
+      enrolled for the candidate below with a fresh key each. Run it again any time: exams they already sat get a new copy.
+      Delete removes every test exam and what was recorded on it, so you can start clean.</p>
     <form className="compact" onSubmit={create}>
       <label>Candidate email<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
       <label className="check"><input type="checkbox" checked={cameraOnly} onChange={(event) => setCameraOnly(event.target.checked)} /> Camera exams only</label>
-      <button className="primary" disabled={job.busy}>{job.busy ? "Creating…" : "Create test exams"}</button>
+      <button className="primary" disabled={job.busy}>{job.busy ? "Working…" : "Create test exams"}</button>
+      <button type="button" className="danger" disabled={job.busy} onClick={remove}>Delete test exams</button>
     </form>
     <Feedback error={job.error} note={job.note} />
     {created.length > 0 && <DataTable headers={["Exam", "Activation key", "What to try"]} rows={created.map(({ examId, title, key, test }) => [
