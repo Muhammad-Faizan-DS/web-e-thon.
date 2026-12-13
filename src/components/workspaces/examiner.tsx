@@ -15,9 +15,10 @@ import { AttemptWorkspace } from "./workspace";
 import { isDesktop } from "./device";
 import { InvitePanel } from "./invite-picker";
 import { KeysPanel } from "./keys-panel";
+import { ExamStudio } from "./exam-studio";
 
 const tools: Array<[string, string]> = [
-  ["Questions", "questions"], ["Settings", "settings"], ["Candidates & keys", "candidates"],
+  ["Questions", "questions"], ["Exam Studio", "studio"], ["Settings", "settings"], ["Candidates & keys", "candidates"],
   ["Live monitor", "monitor"], ["Grading & results", "grading"], ["Analytics", "analytics"],
 ];
 
@@ -73,6 +74,7 @@ function ManageExam({ examId, tab, userId }: { examId: string; tab?: string; use
         <Link key={key} href={path + "?tab=" + key} aria-current={key === current ? "page" : undefined}>{label}</Link>)}</nav>
       {current === "questions" && <><ExamQuestions exam={exam} reload={refresh} flagged={checklist.data?.quality?.flagged} />
         <PublishChecklist checklist={checklist.data} /><QuestionQuality report={checklist.data?.quality} /></>}
+      {current === "studio" && <ExamStudio examId={examId} />}
       {current === "settings" && <><ExamBuilder exam={exam} reload={refresh} /><PublishChecklist checklist={checklist.data} /></>}
       {current === "candidates" && <Enrollments exam={exam} reload={detail.reload} />}
       {current === "monitor" && <MonitorPanel examId={examId} />}

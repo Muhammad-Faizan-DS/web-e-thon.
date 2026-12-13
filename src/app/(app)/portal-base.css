@@ -398,3 +398,37 @@
 }
 /* Printing the exam is noted, and the questions are left off the page. */
 @media print{:where(.portal-root) .exam-shell .layout,:where(.portal-root) .exam-shell .exam-watermark{display:none!important}}
+/* Exam Studio (PRD §24.11) */
+:where(.portal-root) .studio{display:grid;gap:16px}
+@media (min-width:1100px){:where(.portal-root) .studio:has(.studio-viewer){grid-template-columns:minmax(0,1fr) minmax(300px,380px);align-items:start}
+  :where(.portal-root) .studio:has(.studio-viewer)>.panel:not(.studio-viewer){grid-column:1}
+  :where(.portal-root) .studio-viewer{grid-column:2;grid-row:1/span 20;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+:where(.portal-root) .studio-add{display:grid;gap:8px}
+:where(.portal-root) .studio-upload{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+:where(.portal-root) .studio-coverage{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+:where(.portal-root) .studio-pages{list-style:none;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px}
+:where(.portal-root) .studio-page-chip{min-height:0;padding:4px 10px;border-radius:999px;font-size:.85rem;border:1px solid var(--line);background:var(--surface)}
+:where(.portal-root) .studio-page-chip[data-covered=true]{background:var(--mint-soft);color:var(--mint-ink);border-color:transparent}
+:where(.portal-root) .studio-page-chip[aria-pressed=true]{box-shadow:0 0 0 2px var(--mint-ink)}
+:where(.portal-root) .studio-gap{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .studio-gap p{margin:0 0 6px}
+:where(.portal-root) .studio-drafts{list-style:none;padding:0;margin:12px 0;display:grid;gap:12px}
+:where(.portal-root) .studio-draft{padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+:where(.portal-root) .studio-question{font-weight:600;margin:6px 0}
+:where(.portal-root) .studio-criteria{margin:6px 0;padding-left:20px}
+:where(.portal-root) .studio-citation{margin:8px 0}
+:where(.portal-root) .studio-citation q{font-style:italic}
+:where(.portal-root) .studio-cite{min-height:0;padding:2px 10px;border-radius:999px;font-weight:700;background:var(--sky-soft,var(--surface-2));border:1px solid var(--line)}
+:where(.portal-root) .studio-cite[aria-pressed=true]{box-shadow:0 0 0 2px var(--mint-ink)}
+:where(.portal-root) .studio-notes{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--surface-2)}
+:where(.portal-root) .studio-notes p{margin:0 0 4px}
+:where(.portal-root) .studio-notes ul{margin:0;padding-left:20px}
+:where(.portal-root) .studio-notes li[data-blocking=true]{color:var(--danger)}
+:where(.portal-root) .studio-clear{color:var(--mint-ink);font-weight:600}
+:where(.portal-root) .studio-approve{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+:where(.portal-root) .studio-option{display:flex;gap:8px;align-items:center;margin:6px 0}
+:where(.portal-root) .studio-option input:not([type=radio]):not([type=checkbox]){flex:1}
+:where(.portal-root) .studio-option input[type=number]{flex:0 0 6rem}
+:where(.portal-root) .studio-editor .grow{flex:1}
+:where(.portal-root) .studio-page-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+:where(.portal-root) .studio-page-text mark{background:var(--sun-soft);color:inherit;box-shadow:0 0 0 2px var(--sun-ink);border-radius:3px}

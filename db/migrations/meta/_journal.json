@@ -71,6 +71,13 @@
       "when": 1797176529830,
       "tag": "0009_typed_viva",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797177322769,
+      "tag": "0010_exam_studio",
+      "breakpoints": true
     }
   ]
 }

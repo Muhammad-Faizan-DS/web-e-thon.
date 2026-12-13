@@ -92,6 +92,7 @@ Most online exam tools trust the browser: the timer, the question order and ofte
 - Grading, regrading, item analytics and collusion hints
 - Grading copilot: marking criteria per written question, and AI marking suggestions with quoted evidence that you edit and approve (opt-in per exam, names removed first; a demo replay works without a key)
 - Typed viva: after submitting, candidates answer one or two short follow-up questions about their own written answer; you read the transcript beside the answer and keep a viva note apart from the mark (opt-in per exam; prepared questions work without a key)
+- Exam Studio: upload a lecture, get page-cited drafts with marking criteria, a checker and a separate AI critic, a coverage gap, then edit and approve each into the exam (a sample lecture replays without a key)
 
 </td>
 <td width="33%" valign="top">
@@ -387,6 +388,7 @@ For a guided 15-minute walkthrough of every role, see **[DEMO.md](DEMO.md)**.
 | Question checker (answer giveaways, look-alikes) | `question-quality.ts` | `workspaces/question-quality.tsx` |
 | AI question generator (topic or file to questions) | `question-generator.ts`, `source-material.ts` (PDF, PPTX, DOCX, TXT text), `ai-provider.ts` (Groq) | `workspaces/question-generator.tsx` |
 | Rubrics and grading copilot (AI marking suggestions) | `grading-copilot.ts`, `copilot-demo.ts` (fictional demo) | `workspaces/grading-copilot.tsx` |
+| Exam Studio (lecture to reviewed questions) | `exam-studio.ts`, `studio-demo.ts` (sample lecture) | `workspaces/exam-studio.tsx` |
 | Typed viva (follow-up questions after submission) | `viva.ts` | `workspaces/viva.tsx`, `app/(app)/candidate/[...view]` (`/candidate/viva/:attemptId`) |
 | Inviting candidates | `enrollments.ts` | `workspaces/examiner.tsx` |
 | Activation keys | `keys.ts`, `paper.ts` (key maths, paper drawing) | `keys-panel.tsx` |

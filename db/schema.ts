@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { WorkspacePreferences } from "../src/lib/contracts/operations";
+import type { StudioIssue, StudioItem } from "../src/lib/contracts/studio";
 import type { AnswerResponse, BlueprintCell, ExamSettings, QuestionInput } from "../src/lib/contracts/core";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -397,3 +398,43 @@ export const vivaTurns = pgTable("viva_turns", {
   answer: text("answer"),
   answeredAt: time("answered_at"),
 }, (t) => [primaryKey({ columns: [t.sessionId, t.turn] }), check("viva_turn_range", sql`${t.turn} between 1 and 3`)]);
+
+/**
+ * Exam Studio (PRD §24.11): a lecture file's text, page by page, and the questions drafted from it. A draft is only a
+ * proposal: it carries its page citation, the critic's notes and the AI's original wording, and becomes an exam
+ * question only when the examiner approves it through the normal section import.
+ */
+export type StudioPage = { label: string; text: string };
+export const studioSources = pgTable("studio_sources", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: uuid("exam_id").notNull().references(() => exams.id),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(),
+  /** The fictional sample lecture: drafts and critic notes replay recorded output (labelled Demo replay). */
+  demo: boolean("demo").notNull().default(false),
+  pages: jsonb("pages").$type<StudioPage[]>().notNull(),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (t) => [index("studio_sources_exam_idx").on(t.examId)]);
+
+export const studioDrafts = pgTable("studio_drafts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sourceId: uuid("source_id").notNull().references(() => studioSources.id),
+  examId: uuid("exam_id").notNull().references(() => exams.id),
+  item: jsonb("item").$type<StudioItem>().notNull(),
+  /** What the AI (or the replay) first wrote, kept after the examiner edits. */
+  original: jsonb("original").$type<StudioItem>().notNull(),
+  origin: text("origin").$type<"live_ai" | "demo_replay">().notNull(),
+  model: text("model"),
+  issues: jsonb("issues").$type<StudioIssue[]>().notNull().default([]),
+  critic: text("critic").$type<"live_ai" | "demo_replay" | "checker_only">().notNull(),
+  repaired: boolean("repaired").notNull().default(false),
+  status: text("status").$type<"draft" | "approved" | "discarded">().notNull().default("draft"),
+  /** The exam question it became (not a foreign key: deleting that question later must not be blocked by this record). */
+  questionId: uuid("question_id"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  decidedAt: time("decided_at"),
+}, (t) => [index("studio_drafts_source_idx").on(t.sourceId, t.createdAt)]);

@@ -7,6 +7,7 @@ import { database, type Tx } from "../src/server/database";
 import { activationKeyFor, displayKey, drawPaper, hashKey, type PaperQuestion } from "../src/server/paper";
 import { objectiveMarksCents } from "../src/server/grading";
 import { seedCopilotDemo } from "../src/server/copilot-demo";
+import { seedStudioDemo } from "../src/server/studio-demo";
 
 const topics = ["Arithmetic", "Algebra", "Data literacy", "Logic"];
 const difficulties = [1, 2, 3] as const;
@@ -206,6 +207,7 @@ async function seed() {
         .where(inArray(users.email, ["examiner@example.test", ...candidateEmails.slice(0, 3)]));
       const idOf = (email: string) => rows.find((row) => row.email === email)!.id;
       await seedCopilotDemo(tx, idOf("examiner@example.test"), candidateEmails.slice(0, 3).map(idOf));
+      await seedStudioDemo(tx, idOf("examiner@example.test"));
     });
     console.log("Development fixtures are ready.", demoKey ? "Live exam key for candidate@example.test: " + demoKey : "Use the examiner workspace to issue any needed activation keys.");
   } finally {

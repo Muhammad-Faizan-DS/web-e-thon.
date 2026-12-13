@@ -13,12 +13,13 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, or } from "drizzle-orm";
 import {
   activationKeys, announcementReads, announcements, answers, attemptQuestions, attempts, disputes, enrollments, examQuestions, examSections, exams,
-  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns,
+  examAiSettings, gaps, gradeNotices, gradeSuggestions, incidents, integrityEvents, questions, reattemptRequests, reports, rubrics, snapshots, users, vivaSessions, vivaSettings, vivaTurns, studioDrafts, studioSources,
 } from "../../db/schema";
 import { settings, type BlueprintCell, type ExamSettings, type ExamType } from "@/lib/contracts/core";
 import { audit } from "./admin";
 import { database } from "./database";
 import { copilotTablesReady, seedCopilotDemo } from "./copilot-demo";
+import { seedStudioDemo } from "./studio-demo";
 import { fail } from "./errors";
 import { activationKeyFor, displayKey, hashKey } from "./paper";
 
@@ -195,6 +196,10 @@ export function createTestExams({ candidateEmail = demoCandidateEmail, cameraOnl
       const exam = await seedCopilotDemo(tx, examiner.id, [candidate.id]);
       created.push({ examId: exam.id, title: exam.title, key: null, test: "Closed exam with a submitted written answer: open Grading and press Suggest marks." });
     }
+    if (!cameraOnly) {
+      const exam = await seedStudioDemo(tx, examiner.id);
+      created.push({ examId: exam.id, title: exam.title, key: null, test: "Empty draft exam: open Exam Studio, use the sample lecture and approve the drafts you check." });
+    }
     if (actorId) await audit(tx, actorId, "test_exams_created", "user", candidate.id, { after: { exams: created.length, cameraOnly } });
     return created;
   });
@@ -216,6 +221,7 @@ export function deleteTestExams(actorId: string) {
     const attemptIds = (await tx.select({ id: attempts.id }).from(attempts).where(inArray(attempts.examId, examIds))).map(({ id }) => id);
     const copilot = await copilotTablesReady(tx);
     const viva = await copilotTablesReady(tx, "viva_sessions");
+    const studio = await copilotTablesReady(tx, "studio_drafts");
     if (attemptIds.length) {
       const eventIds = (await tx.select({ id: integrityEvents.id }).from(integrityEvents).where(inArray(integrityEvents.attemptId, attemptIds))).map(({ id }) => id);
       if (eventIds.length) await tx.delete(snapshots).where(inArray(snapshots.eventId, eventIds));
@@ -238,6 +244,10 @@ export function deleteTestExams(actorId: string) {
     if (enrollmentIds.length) await tx.delete(activationKeys).where(inArray(activationKeys.enrollmentId, enrollmentIds));
     await tx.delete(enrollments).where(inArray(enrollments.examId, examIds));
     if (viva) await tx.delete(vivaSettings).where(inArray(vivaSettings.examId, examIds));
+    if (studio) {
+      await tx.delete(studioDrafts).where(inArray(studioDrafts.examId, examIds));
+      await tx.delete(studioSources).where(inArray(studioSources.examId, examIds));
+    }
     if (copilot) {
       await tx.delete(rubrics).where(inArray(rubrics.examId, examIds));
       await tx.delete(examAiSettings).where(inArray(examAiSettings.examId, examIds));
