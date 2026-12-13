@@ -86,6 +86,12 @@ export async function paperContent(db: Db, examId: string, include: { answers: b
   });
 }
 
+/** Exams (of `examIds`) with marking criteria saved for at least one question: "with marking criteria" is only said of those. */
+async function examsWithCriteria(db: Db, examIds: string[]) {
+  if (!examIds.length) return new Set<string>();
+  return new Set((await db.selectDistinct({ examId: rubrics.examId }).from(rubrics).where(inArray(rubrics.examId, examIds))).map((row) => row.examId));
+}
+
 // ── Examiner ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function examinerCourses(examinerId: string) {
@@ -136,11 +142,12 @@ export function examinerCourse(examinerId: string, courseId: string) {
     const released = list.length ? await tx.select().from(pastPapers).where(inArray(pastPapers.examId, list.map((exam) => exam.id))) : [];
     const [students] = list.length ? await tx.select({ total: sql<number>`count(distinct ${enrollments.candidateId})::int` }).from(enrollments)
       .where(inArray(enrollments.examId, list.map((exam) => exam.id))) : [{ total: 0 }];
+    const criteria = await examsWithCriteria(tx, released.map((row) => row.examId));
     const exams = [];
     for (const exam of list) {
       const paper = released.find((row) => row.examId === exam.id);
-      exams.push({ ...exam, paper: paper ? { id: paper.id, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics, note: paper.note,
-        releasedAt: paper.releasedAt, otherCourse: paper.courseId !== course.id } : null,
+      exams.push({ ...exam, paper: paper ? { id: paper.id, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics,
+        hasCriteria: paper.includeRubrics && criteria.has(exam.id), note: paper.note, releasedAt: paper.releasedAt, otherCourse: paper.courseId !== course.id } : null,
         inUse: exam.resultsPublished ? await questionsInUse(tx, examinerId, exam.id) : [] });
     }
     return { course, exams, students: students.total };
@@ -227,6 +234,7 @@ export function candidateCourse(candidateId: string, courseId: string) {
       .where(and(eq(enrollments.candidateId, candidateId), inArray(enrollments.examId, list.length ? list.map((exam) => exam.id) : [course.id])))).map((row) => row.examId));
     const papers = await db.select({ id: pastPapers.id, examId: pastPapers.examId, includeAnswers: pastPapers.includeAnswers, includeRubrics: pastPapers.includeRubrics,
       note: pastPapers.note, releasedAt: pastPapers.releasedAt }).from(pastPapers).where(eq(pastPapers.courseId, course.id)).orderBy(desc(pastPapers.releasedAt));
+    const criteria = await examsWithCriteria(db, papers.filter((paper) => paper.includeRubrics).map((paper) => paper.examId));
     return {
       course: { id: course.id, code: course.code, title: course.title, description: course.description, term: course.term, outcomes: course.outcomes,
         weeks: [...course.weeks].sort((a, b) => a.week - b.week), teacher },
@@ -235,7 +243,7 @@ export function candidateCourse(candidateId: string, courseId: string) {
         ({ id, title, examType, startsAt, endsAt, resultsPublished })),
       papers: papers.map((paper) => {
         const exam = list.find((item) => item.id === paper.examId);
-        return { ...paper, title: exam?.title ?? "Past paper", examType: exam?.examType ?? null, sat: mine.has(paper.examId), totalMarks: exam?.totalMarks ?? null,
+        return { ...paper, hasCriteria: criteria.has(paper.examId), title: exam?.title ?? "Past paper", examType: exam?.examType ?? null, sat: mine.has(paper.examId), totalMarks: exam?.totalMarks ?? null,
           date: exam?.startsAt ?? null };
       }).filter((paper) => list.some((exam) => exam.id === paper.examId)),
     };
@@ -251,11 +259,12 @@ export function candidatePaper(candidateId: string, paperId: string) {
     const [exam] = await db.select().from(exams).where(eq(exams.id, paper.examId));
     // The exam must still belong to the course (its code or owner could have changed since release).
     if (!exam || exam.examinerId !== course.ownerId || normalCode(exam.course) !== course.code) fail(404, "PAPER_NOT_FOUND", "This past paper is not available.");
+    const questions = await paperContent(db, exam.id, { answers: paper.includeAnswers, rubrics: paper.includeRubrics });
     return {
       course: { id: course.id, code: course.code, title: course.title },
-      paper: { id: paper.id, title: exam.title, examType: exam.examType, date: exam.startsAt, durationMin: exam.durationMin, totalMarks: exam.totalMarks,
+      paper: { hasCriteria: questions.some((question) => "rubric" in question), id: paper.id, title: exam.title, examType: exam.examType, date: exam.startsAt, durationMin: exam.durationMin, totalMarks: exam.totalMarks,
         instructions: exam.instructions, note: paper.note, includeAnswers: paper.includeAnswers, includeRubrics: paper.includeRubrics, releasedAt: paper.releasedAt },
-      questions: await paperContent(db, exam.id, { answers: paper.includeAnswers, rubrics: paper.includeRubrics }),
+      questions,
     };
   });
 }

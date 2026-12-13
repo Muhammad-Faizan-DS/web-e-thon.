@@ -60,7 +60,7 @@ describe("Course hub: course pages and past papers", () => {
     const course = await request(`/api/candidate/courses/${courseId}`, { cookie: member });
     expect(course).toMatchObject({ status: 200, data: { course: { outcomes: [{ id: "CLO1" }] }, papers: [expect.objectContaining({ id: paperId, sat: true, includeAnswers: false })] } });
     const paper = await request(`/api/candidate/papers/${paperId}`, { cookie: member });
-    expect(paper).toMatchObject({ status: 200, data: { paper: { note: "Good luck.", includeAnswers: false }, questions: [expect.anything(), expect.anything()] } });
+    expect(paper).toMatchObject({ status: 200, data: { paper: { note: "Good luck.", includeAnswers: false, hasCriteria: false }, questions: [expect.anything(), expect.anything()] } });
     expect(JSON.stringify(paper.data)).not.toMatch(/isCorrect|answerKey|criteria|modelAnswer/);
     expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: outsider }), 404, "PAPER_NOT_FOUND");
     expectCode(await request(`/api/candidate/papers/${paperId}`, { cookie: examiner }), 403, "FORBIDDEN");
@@ -68,6 +68,8 @@ describe("Course hub: course pages and past papers", () => {
     // Re-released with answers and criteria: now they show.
     expect((await release(examiner, { acknowledge: true, includeAnswers: true, includeRubrics: true })).status).toBe(200);
     const full = await request(`/api/candidate/papers/${paperId}`, { cookie: member });
+    expect(full.data.paper).toMatchObject({ includeRubrics: true, hasCriteria: true });
+    expect((await request(`/api/candidate/courses/${courseId}`, { cookie: member })).data.papers[0]).toMatchObject({ hasCriteria: true });
     const byType = (type: string) => full.data.questions.find((question: { type: string }) => question.type === type);
     expect(byType("single").options).toEqual([{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }]);
     expect(byType("written").rubric).toMatchObject({ criteria: [{ label: "Counts on", points: 1 }, { label: "Explains", points: 1 }], modelAnswer: "Two and two more make four." });

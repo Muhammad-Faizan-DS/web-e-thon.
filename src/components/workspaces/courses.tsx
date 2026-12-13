@@ -161,7 +161,7 @@ export function NewCourse({ code }: { code?: string }) {
 
 type ExaminerExam = {
   id: string; title: string; status: string; examType: string; startsAt: string; endsAt: string; resultsPublished: boolean; totalMarks: number;
-  paper: { id: string; includeAnswers: boolean; includeRubrics: boolean; note: string; releasedAt: string; otherCourse: boolean } | null;
+  paper: { id: string; includeAnswers: boolean; includeRubrics: boolean; hasCriteria: boolean; note: string; releasedAt: string; otherCourse: boolean } | null;
   inUse: Array<{ id: string; title: string; status: string }>;
 };
 type ExaminerCourseData = { course: CourseFields & { id: string }; exams: ExaminerExam[]; students: number };
@@ -203,7 +203,7 @@ function PaperRow({ courseId, exam, reload }: { courseId: string; exam: Examiner
       <span className="course-exam-state">{exam.paper ? <Status value="released" /> : exam.resultsPublished ? <Status value="results_published" /> : <Status value={exam.status === "draft" ? "draft" : "results_pending"} />}</span>
     </div>
     {!exam.resultsPublished ? <p className="muted">Publish this exam&apos;s results before releasing its paper.</p> : <>
-      {exam.paper && <p className="muted">Released {formatDate(exam.paper.releasedAt)} · {exam.paper.includeAnswers ? "with answers" : "questions only"}{exam.paper.includeRubrics ? " · with marking criteria" : ""}
+      {exam.paper && <p className="muted">Released {formatDate(exam.paper.releasedAt)} · {exam.paper.includeAnswers ? "with answers" : "questions only"}{exam.paper.hasCriteria ? " · with marking criteria" : exam.paper.includeRubrics ? " · marking criteria ticked, but none are set on this exam" : ""}
         {exam.paper.otherCourse ? " · on another course page" : ""}</p>}
       {exam.inUse.length > 0 && <p className="course-warning" role="note">Some questions are also in {exam.inUse.map((item) => `“${item.title}”`).join(", ")}, whose results are not out. Releasing shows them early.</p>}
       <div className="actions">
@@ -246,7 +246,7 @@ export function CandidateCourses() {
 type CandidateCourseData = {
   course: CourseFields & { id: string; teacher: string };
   exams: Array<{ id: string; title: string; examType: string; startsAt: string; endsAt: string; resultsPublished: boolean }>;
-  papers: Array<{ id: string; title: string; examType: string | null; date: string | null; totalMarks: number | null; includeAnswers: boolean; includeRubrics: boolean; note: string; releasedAt: string; sat: boolean }>;
+  papers: Array<{ id: string; title: string; examType: string | null; date: string | null; totalMarks: number | null; includeAnswers: boolean; includeRubrics: boolean; hasCriteria: boolean; note: string; releasedAt: string; sat: boolean }>;
 };
 
 export function CandidateCourse({ courseId }: { courseId?: string }) {
@@ -261,7 +261,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
           <Link href={`/candidate/papers/${paper.id}`}><strong>{paper.title}</strong></Link>
           <span className="muted">{[paper.examType, paper.date && formatDate(paper.date), paper.totalMarks && `${paper.totalMarks} marks`].filter(Boolean).join(" · ")}</span>
           <span className="course-tags">{paper.includeAnswers ? <span className="pill">Answers</span> : <span className="pill">Questions only</span>}
-            {paper.includeRubrics && <span className="pill">Marking criteria</span>}{paper.sat && <span className="pill">You sat this</span>}</span>
+            {paper.hasCriteria && <span className="pill">Marking criteria</span>}{paper.sat && <span className="pill">You sat this</span>}</span>
           {paper.note && <p className="muted">{paper.note}</p>}</li>)}</ul>}
       </section>
       <Syllabus course={data.course} />
@@ -275,7 +275,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
 
 type PaperData = {
   course: { id: string; code: string; title: string };
-  paper: { id: string; title: string; examType: string; date: string; durationMin: number; totalMarks: number; instructions: string; note: string; includeAnswers: boolean; includeRubrics: boolean; releasedAt: string };
+  paper: { id: string; title: string; examType: string; date: string; durationMin: number; totalMarks: number; instructions: string; note: string; includeAnswers: boolean; includeRubrics: boolean; hasCriteria: boolean; releasedAt: string };
   questions: PaperQuestion[];
 };
 
@@ -289,7 +289,7 @@ export function PastPaper({ paperId }: { paperId?: string }) {
     {data && <article className="panel past-paper">
       <header className="paper-header"><p><strong>{data.course.code}</strong> · {data.paper.examType} · {formatDate(data.paper.date)}</p>
         <p>Time: {data.paper.durationMin} minutes · Total: {data.paper.totalMarks} marks</p>
-        <p className="muted">{data.paper.includeAnswers ? "Released with answers" : "Questions only"}{data.paper.includeRubrics ? " and marking criteria" : ""} · released {formatDate(data.paper.releasedAt)}</p>
+        <p className="muted">{data.paper.includeAnswers ? "Released with answers" : "Questions only"}{data.paper.hasCriteria ? " and marking criteria" : ""} · released {formatDate(data.paper.releasedAt)}</p>
         {data.paper.instructions && <p className="paper-instructions">{data.paper.instructions}</p>}
         {data.paper.note && <p className="course-warning">{data.paper.note}</p>}
         <p className="muted paper-pool-note">Some exams draw a different subset of questions for each student; this paper lists the whole question pool.</p>
