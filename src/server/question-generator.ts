@@ -222,6 +222,14 @@ const modelGone = (error: GroqError) => error.status === 404 || /model_(not_foun
 async function chat(key: string, system: string, user: string, fetcher: typeof fetch): Promise<unknown> {
   let model = fallbackModel ?? (process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL);
   let result = await callGroq(key, model, system, user, fetcher);
+  // Two hiccups worth one quiet retry: the model now and then writes broken JSON, and the free tier's per-minute token
+  // limit usually frees up within seconds (Groq says how many).
+  if (result.error?.code === "json_validate_failed") result = await callGroq(key, model, system, user, fetcher);
+  const wait = result.error?.status === 429 ? Number(result.error.message?.match(/try again in ([\d.]+)s/i)?.[1]) : NaN;
+  if (wait > 0 && wait <= 8) {
+    await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait * 1000) + 250));
+    result = await callGroq(key, model, system, user, fetcher);
+  }
   if (result.error && modelGone(result.error)) {
     const other = await availableModel(key, fetcher, model);
     if (other) {

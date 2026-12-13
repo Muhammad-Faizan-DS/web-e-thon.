@@ -97,6 +97,23 @@ describe("AI question generator", () => {
     expect(await code(generateQuestions(input, async () => { throw new TypeError("offline"); }))).toEqual([502, "GENERATOR_FAILED"]);
   });
 
+  it("retries once when the model writes broken JSON or the per-minute quota frees up within seconds", async () => {
+    process.env.GROQ_API_KEY = "test-key";
+    const good = () => Response.json({ choices: [{ message: { content: JSON.stringify(reply([{ question: "Q?", correct: "R", wrong: ["A", "B", "C"] }])) } }] });
+    let calls = 0;
+    const brokenOnce = (async () => ++calls === 1 ? Response.json({ error: { code: "json_validate_failed", message: "Failed to generate JSON" } }, { status: 400 }) : good()) as typeof fetch;
+    expect((await generateQuestions(input, brokenOnce)).valid).toHaveLength(1);
+    expect(calls).toBe(2);
+    calls = 0;
+    const busyOnce = (async () => ++calls === 1 ? Response.json({ error: { code: "rate_limit_exceeded", message: "Rate limit reached. Please try again in 0.05s." } }, { status: 429 }) : good()) as typeof fetch;
+    expect((await generateQuestions(input, busyOnce)).valid).toHaveLength(1);
+    expect(calls).toBe(2);
+    calls = 0;
+    const busyLong = (async () => { calls++; return Response.json({ error: { code: "rate_limit_exceeded", message: "Please try again in 42s." } }, { status: 429 }); }) as typeof fetch;
+    expect(await code(generateQuestions(input, busyLong))).toEqual([429, "GENERATOR_BUSY"]);
+    expect(calls).toBe(1);
+  });
+
   it("switches to another available model when the chosen one was retired, and remembers it", async () => {
     process.env.GROQ_API_KEY = "test-key";
     const asked: string[] = [];
