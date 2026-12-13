@@ -11,6 +11,7 @@ const LINKS = [
   { href: "#integrity", label: "Integrity" },
   { href: "#roles", label: "Roles" },
   { href: "#features", label: "Features" },
+  { href: "/demo", label: "Demo" },
 ];
 
 function Wordmark() {

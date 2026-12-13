@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Exams" };
 
 export default async function ExaminerDashboard() {
-  const user = await requireUser("examiner");
+  const user = await requireUser("examiner", "/examiner");
   const [exams, requests] = await Promise.all([listExams(user.id), listRequests(user)]);
   const now = new Date();
   const rows: ExamListRow[] = exams.map((exam) => ({

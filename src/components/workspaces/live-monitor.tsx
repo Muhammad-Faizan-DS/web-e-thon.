@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Feedback, Status, formatDate } from "./common";
 import { request, useAction, useResource } from "./client";
+import { IntegrityBriefing } from "./examiner-insights";
 import { AskCandidate, type IncidentInquiry } from "./viva";
 
 type Tile = {
@@ -183,6 +184,7 @@ function CandidatePanel({ tile, data, api, readOnly, job, reload, onClose }: {
       }}><label>Open-question limit<input name="limit" type="number" min={(tile.openLimit ?? 0) + 1} placeholder="Blank = unlimited" /></label>
         <button disabled={job.busy || tile.openLimit === null}>Raise</button></form>
     </div>}
+    {tile.attemptId && incidents.length > 0 && <IntegrityBriefing key={tile.attemptId} attemptId={tile.attemptId} readOnly={readOnly} />}
     <h3>Integrity timeline</h3>
     {!incidents.length && <p className="empty">No signals recorded.</p>}
     {incidents.map((incident) => <IncidentCard key={incident.id} incident={incident} data={data} readOnly={readOnly} job={job} reload={reload} />)}
@@ -194,7 +196,7 @@ function IncidentCard({ incident, data, readOnly, job, reload }: { incident: Inc
   const events = data.events.filter((event) => event.incidentId === incident.id);
   return <details className="incident" data-priority={incident.priority} open={incident.reviewStatus === "unreviewed"}>
     <summary><span className="badge" data-priority={incident.priority}>{incident.priority}</span> {incident.summary} <Status value={incident.reviewStatus} /></summary>
-    <ol className="timeline">{events.map((item) => <li key={item.id}><time>{new Date(item.at).toLocaleTimeString()}</time>
+    <ol className="timeline">{events.map((item) => <li key={item.id} id={`event-${item.id}`} tabIndex={-1}><time>{new Date(item.at).toLocaleTimeString()}</time>
       <span>{item.type.replaceAll("_", " ")}{item.questionNumber ? ` · Q${item.questionNumber}` : ""}{item.meta?.chars !== undefined ? ` · ${item.meta.chars} chars` : ""}{item.meta?.detail ? ` · ${item.meta.detail}` : ""}</span>
       {data.frames.filter((frame) => frame.eventId === item.id).length > 0 && <span className="frames">
         {data.frames.filter((frame) => frame.eventId === item.id).map((frame) => <Snapshot key={frame.id} id={frame.id} seq={frame.seq} />)}</span>}

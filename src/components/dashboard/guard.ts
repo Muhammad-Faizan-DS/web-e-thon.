@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Role } from "@/lib/contracts/core";
+import { loginPath } from "@/lib/safe-next";
 import { auth } from "@/server/auth";
 
 export type SignedInUser = { id: string; role: Role; name: string };
@@ -14,10 +15,13 @@ export async function currentUser(): Promise<SignedInUser | null> {
   return { id: user.id, role: user.role, name: user.name ?? roleLabel[user.role] };
 }
 
-/** Page guard: signed-out → /login, wrong role → that account's own dashboard. UX only; APIs enforce RBAC themselves. */
-export async function requireUser(role?: Role): Promise<SignedInUser> {
+/**
+ * Page guard: signed-out → /login (with ?next= set to `path`, so sign-in returns there), wrong role → that account's own
+ * dashboard. UX only; APIs enforce RBAC themselves.
+ */
+export async function requireUser(role?: Role, path?: string): Promise<SignedInUser> {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(loginPath(path));
   if (role && user.role !== role) redirect(roleHome(user.role));
   return user;
 }

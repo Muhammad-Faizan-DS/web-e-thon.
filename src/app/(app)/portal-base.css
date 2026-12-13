@@ -258,6 +258,67 @@
 :where(.portal-root) .similar-pair mark,:where(.portal-root) #similarity-heading~p mark{background:var(--sun-soft);color:inherit;border-bottom:2px solid var(--sun-ink);padding:0 1px}
 :where(.portal-root) .viva-question-pick{margin-top:8px;font-weight:400}
 :where(.portal-root) .viva-question-pick select{max-width:100%}
+/* Learning coach (PRD §24.14) */
+:where(.portal-root) .coach-card{scroll-margin-top:90px}
+:where(.portal-root) .coach-card:target{outline:3px solid var(--sky);outline-offset:2px}
+:where(.portal-root) .coach-criteria{list-style:none;padding:0;margin:8px 0 12px;display:grid;gap:8px}
+:where(.portal-root) .coach-criteria li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:10px;border:1px solid var(--line)}
+:where(.portal-root) .coach-criteria li[data-missed]{background:var(--sun-soft);color:var(--sun-ink);border-color:transparent}
+:where(.portal-root) .coach-criteria li span{flex:1 1 200px}
+:where(.portal-root) .coach-explanation{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--sky-soft);color:var(--sky-ink)}
+:where(.portal-root) .coach-explanation h3{margin:0;font-size:1rem}
+:where(.portal-root) .coach-steps{list-style:none;padding:0;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px}
+:where(.portal-root) .coach-steps li{font-size:.8rem;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--surface);color:var(--foreground)}
+:where(.portal-root) .coach-steps li::before{content:"✓ ";color:var(--mint-ink)}
+:where(.portal-root) .coach-idea{margin:8px 0 0}
+:where(.portal-root) .coach-source{margin:10px 0 0;padding:8px 12px;border-left:4px solid var(--sky-ink);background:var(--surface);color:var(--foreground);border-radius:0 8px 8px 0}
+:where(.portal-root) .coach-source p{margin:0 0 4px;font-style:italic}
+:where(.portal-root) .coach-source footer{font-size:.8rem;opacity:.85}
+:where(.portal-root) .coach-practice{display:grid;gap:12px;margin-top:12px}
+:where(.portal-root) .coach-question{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+:where(.portal-root) .coach-question fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+:where(.portal-root) .coach-question legend{font-weight:600;margin-bottom:6px;padding:0}
+:where(.portal-root) .coach-option{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;border:1px solid var(--line);cursor:pointer;font-weight:400}
+:where(.portal-root) .coach-verdict{padding:8px 12px;border-radius:8px;font-weight:600;background:var(--sun-soft);color:var(--sun-ink)}
+:where(.portal-root) .coach-question[data-correct=yes] .coach-verdict{background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .coach-review{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+:where(.portal-root) .coach-review li{padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+:where(.portal-root) .coach-review li[data-correct]{border-color:var(--mint-ink)}
+:where(.portal-root) .coach-review li[data-chosen]{border-width:2px}
+:where(.portal-root) .coach-review small{display:block;margin-top:2px}
+:where(.portal-root) .coach-link{display:inline-block;margin-top:4px;font-weight:600}
+:where(.portal-root) .coach-note{margin:10px 0 0}
+/* Examiner tools (PRD §24.15) */
+:where(.portal-root) .briefing{margin:12px 0;padding:12px 14px;border-radius:12px;background:var(--lilac-soft);color:var(--lilac-ink)}
+:where(.portal-root) .briefing h3{margin:0}
+:where(.portal-root) .briefing h4{margin:12px 0 6px;font-size:.95rem}
+:where(.portal-root) .briefing-claims,:where(.portal-root) .briefing-context{margin:0;padding-left:18px;display:grid;gap:6px}
+:where(.portal-root) .briefing-claims li{line-height:1.45}
+:where(.portal-root) .briefing-claims.possibilities{list-style:none;padding:0}
+:where(.portal-root) .briefing-claims.possibilities li{padding:8px 10px;border-radius:8px;border:1px dashed var(--lilac-ink);background:var(--surface);color:var(--foreground)}
+:where(.portal-root) .cite-list{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}
+:where(.portal-root) .cite{min-height:0;padding:1px 7px;border-radius:999px;font-size:.75rem;font-weight:700;border:1px solid currentColor;background:var(--surface);color:inherit;cursor:pointer}
+:where(.portal-root) .briefing button.link,:where(.portal-root) .insight-recap button.link{background:none;border:0;padding:0;min-height:0;text-decoration:underline;color:inherit;font-weight:600;cursor:pointer}
+:where(.portal-root) .briefing-edit{display:grid;gap:8px}
+:where(.portal-root) .briefing-edit textarea{width:100%;font:inherit}
+:where(.portal-root) .timeline li:focus{outline:3px solid var(--sky);outline-offset:2px}
+:where(.portal-root) .timeline li.event-flash{background:var(--sun-soft);color:var(--sun-ink);border-radius:6px}
+@media (prefers-reduced-motion:no-preference){:where(.portal-root) .timeline li.event-flash{animation:event-flash 2.4s ease-out forwards}
+  @keyframes event-flash{0%,60%{background:var(--sun-soft)}100%{background:transparent}}}
+:where(.portal-root) .insight-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+:where(.portal-root) .insight-list>li>details{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+:where(.portal-root) .insight-list summary{cursor:pointer}
+:where(.portal-root) .insight-count{display:inline-block;margin-right:6px;padding:2px 9px;border-radius:999px;background:var(--sky-soft);color:var(--sky-ink)}
+:where(.portal-root) .insight-body{margin-top:10px}
+:where(.portal-root) .insight-breakdown{list-style:none;padding:0;margin:4px 0 10px;display:grid;gap:4px;max-width:640px}
+:where(.portal-root) .insight-breakdown li{display:flex;justify-content:space-between;gap:12px;padding:4px 10px;border-radius:8px}
+:where(.portal-root) .insight-breakdown li strong{font-weight:500;white-space:nowrap}
+:where(.portal-root) .insight-breakdown li[data-current]{background:var(--sun-soft);color:var(--sun-ink);font-weight:700}
+:where(.portal-root) .insight-breakdown li[data-current] strong{font-weight:700}
+:where(.portal-root) .insight-examples{list-style:none;padding:0;display:grid;gap:8px}
+:where(.portal-root) .insight-examples blockquote{margin:2px 0 0;padding:6px 10px;border-left:3px solid var(--line)}
+:where(.portal-root) .insight-recap{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--mint-soft);color:var(--mint-ink)}
+:where(.portal-root) .insight-recap h4{margin:6px 0}
 /* Question checker (PRD §6.6): advisory, so sun not coral. */
 :where(.portal-root) .question-list>li small.quality-flag{color:var(--sun-ink);background:var(--sun-soft);border-radius:6px;padding:3px 8px;width:fit-content}
 :where(.portal-root) .question-quality{margin-top:16px}
@@ -465,7 +526,7 @@
 :where(.portal-root) .studio-editor .grow{flex:1}
 :where(.portal-root) .studio-page-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 :where(.portal-root) .studio-page-text mark{background:var(--sun-soft);color:inherit;box-shadow:0 0 0 2px var(--sun-ink);border-radius:3px}
-/* AI marking agreement (PRD §24.12) */
+/* AI marking agreement (PRD §24.13) */
 :where(.portal-root) .agreement-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
 :where(.portal-root) .agreement-facts div{padding:12px 14px;border-radius:12px;background:var(--surface-2)}
 :where(.portal-root) .agreement-facts dt{font-size:.85rem;color:var(--muted-foreground)}

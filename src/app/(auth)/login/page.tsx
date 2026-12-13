@@ -8,6 +8,7 @@ import { LoginForm } from "./login-form";
 import { Logo } from "@/components/common/brand";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { demoMode } from "@/lib/demo";
+import { safeNext } from "@/lib/safe-next";
 
 export const metadata: Metadata = { title: "Sign in" };
 export const dynamic = "force-dynamic";
@@ -18,9 +19,13 @@ const PROMISES = [
   ["Observations are explained, not judged.", "A person reviews them. Nothing changes marks automatically."],
 ];
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await currentUser();
-  if (user) redirect(roleHome(user.role));
+  if (user) {
+    // Already signed in (e.g. a second tab): go where the link was heading, or home.
+    const next = (await searchParams).next;
+    redirect(safeNext(typeof next === "string" ? next : null) ?? roleHome(user.role));
+  }
   // DEMO_PASSWORD (optional) lets the shortcuts fill the password too; leave it unset for a real institution.
   const showDemo = demoMode();
   const demoPassword = showDemo ? process.env.DEMO_PASSWORD || undefined : undefined;
