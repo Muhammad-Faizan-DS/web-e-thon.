@@ -7,6 +7,7 @@ import { Feedback, Heading, Status } from "./common";
 import { request, useAction, useResource } from "./client";
 import { ExamQuestions } from "./exam-questions";
 import { QuestionQuality, type QualityReport } from "./question-quality";
+import { SyllabusCheck } from "./syllabus-check";
 import { ExamBuilder, type ExamDetail } from "./exam-builder";
 import { AnalyticsPanel, GradingPanel, MonitorPanel } from "./exam-operations";
 import { RequestsPanel } from "./administrator";
@@ -77,7 +78,7 @@ function ManageExam({ examId, tab, userId }: { examId: string; tab?: string; use
       <nav className="exam-tabs" aria-label="Exam tools">{tools.map(([label, key]) =>
         <Link key={key} href={path + "?tab=" + key} aria-current={key === current ? "page" : undefined}>{label}</Link>)}</nav>
       {current === "questions" && <><ExamQuestions exam={exam} reload={refresh} flagged={checklist.data?.quality?.flagged} />
-        <PublishChecklist checklist={checklist.data} /><QuestionQuality report={checklist.data?.quality} /></>}
+        <PublishChecklist checklist={checklist.data} /><QuestionQuality report={checklist.data?.quality} /><SyllabusCheck examId={examId} /></>}
       {current === "studio" && <ExamStudio examId={examId} />}
       {current === "settings" && <><ExamBuilder exam={exam} reload={refresh} /><PublishChecklist checklist={checklist.data} /></>}
       {current === "candidates" && <Enrollments exam={exam} reload={detail.reload} />}
