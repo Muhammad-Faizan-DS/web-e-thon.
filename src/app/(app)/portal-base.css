@@ -699,3 +699,7 @@
 :where(.portal-root) .correction-preview{margin-top:16px;display:grid;gap:12px}
 :where(.portal-root) .ok-text{color:var(--success)}
 :where(.portal-root) .warn-text{color:var(--danger)}
+:where(.portal-root) .rechecks summary{cursor:pointer}
+:where(.portal-root) .rechecks summary h3{display:inline;margin:0}
+:where(.portal-root) .rechecks .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+:where(.portal-root) .recheck-form{flex-basis:100%}
