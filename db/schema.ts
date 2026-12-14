@@ -292,6 +292,19 @@ export const questionCorrections = pgTable("question_corrections", {
   createdAt: time("created_at").notNull().defaultNow(),
 }, (t) => [index("question_corrections_exam_idx").on(t.examId, t.createdAt)]);
 
+/**
+ * Follow-on questions (double punishment prevention): the examiner records that one question uses the result of an
+ * earlier one, so a candidate who carried their own earlier mistake forward can be considered for method marks.
+ */
+export const questionLinks = pgTable("question_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: uuid("exam_id").notNull().references(() => exams.id),
+  questionId: uuid("question_id").notNull().references(() => questions.id),
+  dependsOnId: uuid("depends_on_id").notNull().references(() => questions.id),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (t) => [unique("question_links_pair").on(t.examId, t.questionId, t.dependsOnId)]);
+
 
 /** Single-institution settings (PRD §24.2). One row, enforced by the boolean key. */
 export const orgSettings = pgTable("org_settings", {
