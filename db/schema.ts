@@ -556,6 +556,26 @@ export const coachExplanations = pgTable("coach_explanations", {
 }, (t) => [primaryKey({ columns: [t.attemptId, t.questionId, t.criterionKey] }),
   foreignKey({ columns: [t.attemptId, t.questionId], foreignColumns: [attemptQuestions.attemptId, attemptQuestions.questionId] })]);
 
+/**
+ * Personal AI examiner: a candidate's practice rounds on one topic of a course they belong to. Each round is one new
+ * single-choice question at a level from 1 (recall) to 5 (multi-step); the next level follows the last answer. The right
+ * option and explanations stay on the server until the candidate answers. Practice only: never a mark, never shown to staff.
+ */
+export const aiExaminerRounds = pgTable("ai_examiner_rounds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  candidateId: uuid("candidate_id").notNull().references(() => users.id),
+  courseId: uuid("course_id").notNull().references(() => courses.id),
+  topic: text("topic").notNull(),
+  level: integer("level").notNull(),
+  question: text("question").notNull(),
+  options: jsonb("options").$type<CoachOption[]>().notNull(),
+  source: text("source").$type<"live_ai" | "practice_set">().notNull(),
+  model: text("model"),
+  choice: text("choice"),
+  answeredAt: time("answered_at"),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (t) => [index("ai_examiner_rounds_session_idx").on(t.candidateId, t.courseId, t.topic, t.createdAt), check("ai_examiner_level", sql`${t.level} between 1 and 5`)]);
+
 /** One practice question: the right option and the per-option explanations stay on the server until the candidate answers. */
 export type CoachOption = { id: string; text: string; isCorrect: boolean; why: string };
 export const coachPractice = pgTable("coach_practice", {
