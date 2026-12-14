@@ -273,6 +273,25 @@ export const gradeNotices = pgTable("grade_notices", {
   createdAt: time("created_at").notNull().defaultNow(),
 }, (t) => [index("grade_notices_attempt_idx").on(t.attemptId, t.createdAt), index("grade_notices_question_idx").on(t.questionId)]);
 
+/**
+ * One appeal fixes everyone's marks: a correction to an objective question's marking, applied to the candidates the
+ * examiner approved. The per-candidate changes are ordinary regrades (answers.awarded_cents + grade_notices + audit_log).
+ */
+export const questionCorrections = pgTable("question_corrections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  examId: uuid("exam_id").notNull().references(() => exams.id),
+  questionId: uuid("question_id").notNull().references(() => questions.id),
+  disputeId: uuid("dispute_id").references(() => disputes.id),
+  kind: text("kind").$type<"accept_also" | "replace_key" | "full_marks">().notNull(),
+  options: jsonb("options").$type<string[]>().notNull().default([]),
+  reason: text("reason").notNull(),
+  applied: integer("applied").notNull(),
+  raised: integer("raised").notNull(),
+  lowered: integer("lowered").notNull(),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+}, (t) => [index("question_corrections_exam_idx").on(t.examId, t.createdAt)]);
+
 
 /** Single-institution settings (PRD §24.2). One row, enforced by the boolean key. */
 export const orgSettings = pgTable("org_settings", {

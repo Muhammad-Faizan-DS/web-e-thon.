@@ -691,3 +691,11 @@
 :where(.portal-root) .clo-mine li{display:grid;grid-template-columns:auto 1fr minmax(100px,180px) 56px;gap:10px;align-items:center}
 :where(.portal-root) .clo-mine li>.muted{grid-column:3/5}
 @media (max-width:640px){:where(.portal-root) .clo-mine li{grid-template-columns:auto 1fr}:where(.portal-root) .clo-mine .clo-bar{grid-column:1/-1}}
+/* One appeal fixes everyone's marks */
+:where(.portal-root) .corrections > summary{cursor:pointer;list-style:none}
+:where(.portal-root) .corrections > summary h3{display:inline;margin:0}
+:where(.portal-root) .correction-form{display:grid;gap:12px;max-width:44rem;margin-top:12px}
+:where(.portal-root) .correction-form fieldset{display:grid;gap:6px;border:0;padding:0;margin:0}
+:where(.portal-root) .correction-preview{margin-top:16px;display:grid;gap:12px}
+:where(.portal-root) .ok-text{color:var(--success)}
+:where(.portal-root) .warn-text{color:var(--danger)}

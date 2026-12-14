@@ -9,6 +9,7 @@ import { CoachSwitch, type ExamCoach } from "./coach";
 import { AgreementPanel } from "./copilot-agreement";
 import { ClassInsights } from "./examiner-insights";
 import { WrittenSimilarity } from "./similarity";
+import { QuestionCorrections } from "./corrections";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -38,6 +39,7 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
       <CopilotSwitch examId={exam.id} copilot={copilot.data} reload={copilot.reload} />
       <VivaSwitch examId={exam.id} vivas={vivas.data} reload={vivas.reload} />
       <CoachSwitch examId={exam.id} coach={coach.data} reload={coach.reload} />
+      {data.attempts.length > 0 && <QuestionCorrections examId={exam.id} onApplied={afterCopilot} />}
       {!data.attempts.length && <p className="empty">No candidate submissions yet.</p>}
       {data.attempts.map((attempt) => <details key={attempt.id}><summary>{attempt.candidate} · {attempt.score === null ? "Grading pending" : `${attempt.score} / ${exam.totalMarks}`}</summary>
         {attempt.questions.map((item) => <article className="panel" key={item.qid}>
