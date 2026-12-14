@@ -12,6 +12,7 @@ import { WrittenSimilarity } from "./similarity";
 import { MarkRechecks } from "./rechecking";
 import { CarriedForward } from "./follow-through";
 import { QuestionCorrections } from "./corrections";
+import { HandwrittenSheet, type Sheets } from "./handwritten";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -29,8 +30,9 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
   const copilot = useResource<Copilot>(api + "/copilot");
   const vivas = useResource<ExamVivas>(api + "/viva");
   const coach = useResource<ExamCoach>(api + "/coach");
+  const sheets = useResource<Sheets>(api + "/handwritten");
   const job = useAction(async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); });
-  const afterCopilot = async () => { await Promise.all([grade.reload(), copilot.reload(), reload()]); };
+  const afterCopilot = async () => { await Promise.all([grade.reload(), copilot.reload(), sheets.reload(), reload()]); };
   const data = grade.data;
   return <section className="panel"><div className="section-row"><h2>Grading and results</h2>
     <button className="primary" disabled={job.busy || data?.published || !data?.windowEnded || Object.values(data.blockers).some(Boolean)}
@@ -58,9 +60,18 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
           {item.type === "written" && <details><summary>Answer activity</summary>
             <DataTable headers={["Time", "Characters", "Activity"]} rows={[...(item.editTimeline ?? []).map((line) => [formatDate(line.at), line.chars, "Saved"]),
               ...item.blockedPastes.map((line) => [formatDate(line.at), line.meta?.chars ?? "—", line.type === "text_inserted" ? "Large insert without paste" : "Paste blocked"])]} /></details>}
-          {item.type === "written" && typeof item.response === "string" && item.response.trim() && copilot.data?.ready &&
-            <CopilotBox examId={exam.id} attemptId={attempt.id} qid={item.qid} marks={item.marks} answer={item.response} published={data.published}
-              copilot={copilot.data} reload={afterCopilot} />}
+          {item.type === "written" && (() => {
+            // When the latest suggestion came from a handwritten sheet, its evidence points into the checked transcript.
+            const sheet = sheets.data?.sheets.find((row) => row.attemptId === attempt.id && row.questionId === item.qid);
+            const latest = copilot.data?.suggestions.find((row) => row.attemptId === attempt.id && row.questionId === item.qid);
+            const answer = sheet && latest?.id === sheet.suggestionId ? sheet.transcript : typeof item.response === "string" ? item.response : "";
+            return <>
+              {answer.trim() && copilot.data?.ready && <CopilotBox examId={exam.id} attemptId={attempt.id} qid={item.qid} marks={item.marks} answer={answer}
+                published={data.published} copilot={copilot.data} reload={afterCopilot} />}
+              {sheets.data && <HandwrittenSheet examId={exam.id} attemptId={attempt.id} qid={item.qid} copilot={copilot.data} sheet={sheet}
+                ai={sheets.data.ai} reload={afterCopilot} />}
+            </>;
+          })()}
           {(data.published || item.type === "written") && <form className="compact" onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
