@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentWords, inconsistentMarks, sameMeaning } from "../rechecking";
+import { contentWords, inconsistentMarks, sameMeaning, usualMark } from "../rechecking";
 
 const A = "Photosynthesis turns light energy into chemical energy stored as glucose in the chloroplast.";
 const B = "In the chloroplast, photosynthesis turns light energy into chemical energy, stored as glucose.";
@@ -17,17 +17,35 @@ describe("smart rechecking", () => {
     expect(sameMeaning(contentWords("red blue green"), contentWords("red blue yellow"))).toBeNull();
   });
 
-  it("lists pairs only when the mark gap is at least a quarter of the question, widest gap first", () => {
-    const pairs = inconsistentMarks([
+  it("lists each group of answers saying the same thing once, when its marks are spread a quarter of the question or more", () => {
+    const groups = inconsistentMarks([
       { id: "a", text: A, cents: 400 }, { id: "b", text: B, cents: 100 }, { id: "c", text: C, cents: 100 },
       { id: "d", text: A.replace("glucose", "sugar"), cents: 300 }, { id: "e", text: B, cents: 350 },
+      { id: "f", text: C, cents: 100 }, { id: "g", text: "Mitochondria", cents: 200 }, { id: "h", text: "mitochondria.", cents: 100 },
     ], 4);
-    expect(pairs.map(({ left, right, gapCents }) => [left.id, right.id, gapCents])).toEqual([
-      ["a", "b", 300], ["e", "b", 250], ["d", "b", 200], ["a", "d", 100],
+    expect(groups.map(({ answers, wording, spreadCents }) => [answers.map(({ id }) => id), wording, spreadCents])).toEqual([
+      [["a", "e", "d", "b"], "nearly", 300],
+      [["g", "h"], "same", 100],
     ]);
   });
 
-  it("ignores gaps below the threshold", () => {
+  it("leaves out groups whose marks are close", () => {
     expect(inconsistentMarks([{ id: "a", text: A, cents: 400 }, { id: "b", text: B, cents: 350 }], 4)).toEqual([]);
+  });
+
+  it("finds the mark most of a group was given", () => {
+    expect(usualMark([{ id: "a", text: "", cents: 300 }, { id: "b", text: "", cents: 100 }, { id: "c", text: "", cents: 100 }])).toBe(100);
+    expect(usualMark([{ id: "a", text: "", cents: 300 }, { id: "b", text: "", cents: 100 }])).toBe(300);
+  });
+});
+
+describe("smart rechecking groups", () => {
+  it("does not chain answers that differ from the group's first answer", () => {
+    const base = "alpha beta gamma delta epsilon zeta eta theta";
+    const step = "beta gamma delta epsilon zeta eta theta iota";
+    const far = "gamma delta epsilon zeta eta theta iota kappa";
+    // base~step and step~far are close (7 of 9 words shared), base~far is not (6 of 10).
+    const groups = inconsistentMarks([{ id: "a", text: base, cents: 400 }, { id: "b", text: step, cents: 100 }, { id: "c", text: far, cents: 400 }], 4);
+    expect(groups.map(({ answers }) => answers.map(({ id }) => id))).toEqual([["a", "b"]]);
   });
 });
