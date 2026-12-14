@@ -57,7 +57,7 @@ export function groupPapers(rows: GradeRow[]) {
   return papers;
 }
 
-function marksFor(attempt: Attempt, rows: GradeRow[]) {
+export function marksFor(attempt: Attempt, rows: GradeRow[]) {
   return rows.map((row) => mark(row, attempt.settings.multiSelectRule));
 }
 
@@ -79,7 +79,7 @@ export async function gradePracticeOnSubmit(tx: Tx, attempt: Attempt) {
 /** Results a candidate may see: published exams, plus practice exams graded at submission. */
 export const visibleResults = or(eq(exams.resultsPublished, true), eq(exams.examType, "practice"));
 
-async function examSubmissions(db: GradeDb, examId: string) {
+export async function examSubmissions(db: GradeDb, examId: string) {
   return db.select({ attempt: attempts, candidate: users.name }).from(attempts)
     .innerJoin(users, eq(users.id, attempts.candidateId)).where(and(eq(attempts.examId, examId),
       eq(attempts.isSandbox, false), inArray(attempts.status, ["submitted", "auto_submitted", "graded"])))
