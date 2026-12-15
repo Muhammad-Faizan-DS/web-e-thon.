@@ -144,9 +144,15 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
           throw new Error("Your browser did not allow fullscreen. Select Try again and accept the fullscreen prompt.");
         }
       }
-      token.current = sessionStorage.getItem(scope) ?? "";
-      const data = await heartbeat(true);
-      if (data.status === "in_progress" && data.sessionId) {
+      // Acknowledge rules on the server first: that starts the clock and consumes the activation key.
+      const began = await request<AttemptState>(api + "/begin", "POST", { takeover: true, deviceCheck: isDesktop() });
+      apply(began);
+      if (began.data.sessionId) {
+        token.current = began.data.sessionId;
+        sessionStorage.setItem(scope, began.data.sessionId);
+      }
+      const data = began.data;
+      if (data.status === "in_progress" && token.current) {
         for (let second = 3; second > 0; second--) {
           setCountdown(second);
           await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -238,7 +244,7 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
   }}>
     <div className="exam-status" aria-live="polite"><Feedback error={error} note={notice} pending={!attempt && !error} />
       {started && remaining > 0 && remaining <= 300 && <p className="notice">{remaining <= 60 ? "Less than one minute remains." : "Less than five minutes remain."}</p>}
-      {started && remaining === 0 && <p className="notice" role="status">Time is up. SecureExam is finalizing your attempt.</p>}</div>
+      {started && remaining === 0 && <p className="notice" role="status">Time is up. Fairmark is finalizing your attempt.</p>}</div>
     {!started && attempt && <StartScreen attempt={attempt} heading={heading} remaining={remaining} allowPaste={allowPaste} countdown={countdown}
       busy={busy} error={error} back={back} onEnter={() => void enter()} />}
     {started && attempt && <>

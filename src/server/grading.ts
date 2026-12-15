@@ -7,6 +7,7 @@ import { fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { notify } from "./notifications";
+import { holdRulesAwaitingExpirySql } from "./start";
 
 export type Attempt = typeof attempts.$inferSelect;
 type GradeDb = Tx | ReturnType<typeof database>;
@@ -106,7 +107,8 @@ export async function gradingQueue(examinerId: string, examId: string) {
   return database().transaction(async (tx) => {
     const exam = await ownedExam(tx, examinerId, examId);
     await tx.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
-      .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), expiredBy(new Date())));
+      .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"),
+        sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(new Date())));
     const rows = await examSubmissions(tx, exam.id);
     const papers = groupPapers(await paperRows(tx, rows.map(({ attempt }) => attempt.id)));
     // Blocked pastes and large inserts without a paste sit beside each written answer's edit timeline.
@@ -169,7 +171,12 @@ export async function gradeAnswerIn(tx: Tx, actorId: string, attemptId: string, 
   const marks = marksFor(attempt, paper);
   const scoreCents = marks.some((value) => value === null) ? null : marks.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   if (scoreCents !== null) await tx.update(attempts).set({ scoreCents, status: "graded" }).where(eq(attempts.id, attempt.id));
-  if (input.reason) await tx.insert(gradeNotices).values({ attemptId, questionId: qid });
+  if (input.reason) {
+    await tx.insert(gradeNotices).values({ attemptId, questionId: qid });
+    await notify(tx, [attempt.candidateId], {
+      kind: "results", title: `Mark updated · ${exam.title}`, body: input.reason, link: "/candidate/results",
+    });
+  }
   await audit(tx, actorId, input.reason ? "answer_regraded" : "answer_graded", "attempt", attemptId,
     { reason: input.reason, before, after: { questionId: qid, ...updated } });
   return { qid, marks: input.marks, score: scoreCents === null ? null : scoreCents / 100 };
@@ -182,7 +189,8 @@ export async function publishResults(actorId: string, examId: string) {
     if (exam.resultsPublished) return { published: true };
     if (exam.status !== "published" || now < exam.endsAt) fail(409, "EXAM_WINDOW_OPEN", "Publish results after the exam window closes.");
     await tx.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
-      .where(and(eq(attempts.examId, examId), eq(attempts.status, "in_progress"), expiredBy(now)));
+      .where(and(eq(attempts.examId, examId), eq(attempts.status, "in_progress"),
+        sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(now)));
     const rows = await examSubmissions(tx, examId);
     const papers = groupPapers(await paperRows(tx, rows.map(({ attempt }) => attempt.id)));
     const { ungraded, unreviewed, inProgress, pendingRequests } = await publicationObstacles(tx, examId, papers.values());

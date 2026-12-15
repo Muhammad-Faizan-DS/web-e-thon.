@@ -17,7 +17,7 @@ const difficulties = [1, 2, 3] as const;
 const candidateEmails = Array.from({ length: 40 }, (_, i) => i === 0 ? "candidate@example.test" : `candidate${i + 1}@example.test`);
 /** Demo class sections, so examiners can invite a whole section or pick a few people. */
 const sectionFor = (index: number) => index < 14 ? "BSCS-5A" : index < 27 ? "BSCS-5B" : "BSSE-3A";
-const liveTitle = "SecureExam Live Exam";
+const liveTitle = "Fairmark Live Exam";
 const course = "MATH-101";
 /** Invited from outside the institution's domain (PRD §24.2); the .example TLD is reserved, so nothing real is addressed. */
 const externalEmail = "visitor@partner.example";
@@ -155,8 +155,8 @@ async function seed() {
       { email: externalEmail, name: "External Visitor", role: "candidate", isExternal: true },
     ] as const;
     const demoKey = await db.transaction(async (tx) => {
-      await tx.insert(orgSettings).values({ id: true, name: "SecureExam Demo Institute", allowedDomains: ["example.test"], allowExternalInvites: true })
-        .onConflictDoUpdate({ target: orgSettings.id, set: { name: "SecureExam Demo Institute", allowedDomains: ["example.test"], updatedAt: new Date() } });
+      await tx.insert(orgSettings).values({ id: true, name: "Fairmark Demo Institute", allowedDomains: ["example.test"], allowExternalInvites: true })
+        .onConflictDoUpdate({ target: orgSettings.id, set: { name: "Fairmark Demo Institute", allowedDomains: ["example.test"], updatedAt: new Date() } });
       await tx.insert(users).values(accounts.map((account) => ({ ...account, passwordHash }))).onConflictDoNothing();
       // Demo accounts created before class sections existed get theirs now (never overwrites a section an admin set).
       for (const name of new Set(candidateEmails.map((_, index) => sectionFor(index)))) {

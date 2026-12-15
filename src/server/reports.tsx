@@ -72,8 +72,8 @@ export async function withVerification<T extends { id: string }>(results: T[], r
 export async function candidatePdf(actor: Actor, id: string, requestUrl: string) {
   const row = await resultRow(actor, id);
   const { verifyUrl: url, qrDataUrl: qr } = await verification(id, requestUrl);
-  return renderToBuffer(<Document title="SecureExam score report"><Page size="A4" style={styles.page}>
-    <Text style={styles.title}>SecureExam score report</Text>
+  return renderToBuffer(<Document title="Fairmark score report"><Page size="A4" style={styles.page}>
+    <Text style={styles.title}>Fairmark score report</Text>
     <Text style={styles.line}>{row.title}</Text><Text style={styles.line}>{row.name}</Text>
     <Text style={styles.note}>Submitted {date(row.submittedAt)} UTC</Text><View style={styles.rule} />
     <Text style={styles.strong}>{(row.score ?? 0) / 100} / {row.totalMarks}</Text>
@@ -84,8 +84,8 @@ export async function candidatePdf(actor: Actor, id: string, requestUrl: string)
 
 export async function summaryPdf(examinerId: string, examId: string) {
   const data = await examSummary(examinerId, examId);
-  return renderToBuffer(<Document title="SecureExam exam summary"><Page size="A4" style={styles.page}>
-    <Text style={styles.title}>SecureExam exam summary</Text><Text style={styles.line}>{data.title}</Text>
+  return renderToBuffer(<Document title="Fairmark exam summary"><Page size="A4" style={styles.page}>
+    <Text style={styles.title}>Fairmark exam summary</Text><Text style={styles.line}>{data.title}</Text>
     <View style={styles.rule} /><Text style={styles.line}>Graded candidates: {data.count}</Text>
     <Text style={styles.line}>Mean: {data.mean ?? "Unavailable"} / {data.totalMarks}</Text>
     <Text style={styles.line}>Median: {data.median ?? "Unavailable"}</Text>

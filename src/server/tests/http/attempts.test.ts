@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { login, request, expectCode, createDraft, activate, db, serverLogs, identities, cronSecret } from "./helpers";
+import { login, request, expectCode, createDraft, activate, beginRules, db, serverLogs, identities, cronSecret } from "./helpers";
 
 describe("Taking an exam: ownership, keys, saving, the heartbeat, deadlines and question release", () => {
   it("enforces ownership, key lockout, deadline, question release, saves and exactly-once submit", async ({ onTestFailed }) => {
@@ -49,12 +49,26 @@ describe("Taking an exam: ownership, keys, saving, the heartbeat, deadlines and 
     }
     expectCode(await start(otherCandidate, keys.data[1].key), 403, "KEY_UNAVAILABLE");
     const started = await start(candidate, keys.data[0].key);
-    expect(started, JSON.stringify(started)).toMatchObject({ status: 201, data: { deadlineAt: endsAt, totalQuestions: 2 } });
+    expect(started, JSON.stringify(started)).toMatchObject({
+      status: 201, data: { deadlineAt: endsAt, totalQuestions: 2, awaitingRules: true },
+    });
     expect(started.serverNow).toEqual(expect.any(String));
     expectCode(await start(candidate, keys.data[0].key), 409, "ATTEMPT_EXISTS");
+    // Key stays active and answering is blocked until the rules screen is acknowledged.
+    expect((await db.query<{ status: string }>(
+      "select status from activation_keys where enrollment_id = $1 order by issued_at desc limit 1", [ids[0]],
+    )).rows[0].status).toBe("active");
 
     const a = `/api/attempts/${started.data.id}`;
-    let sessionId: string = started.data.sessionId;
+    expectCode(await request(a + "/next", { cookie: candidate, method: "POST", data: { sessionId: started.data.sessionId } }),
+      409, "RULES_REQUIRED");
+    const began = await beginRules(candidate, started.data.id);
+    expect(began.data.deadlineAt).toBe(endsAt);
+    expect((await db.query<{ status: string }>(
+      "select status from activation_keys where enrollment_id = $1 order by issued_at desc limit 1", [ids[0]],
+    )).rows[0].status).toBe("used");
+
+    let sessionId: string = began.data.sessionId;
     const read = (path: string) => request(a + path, { cookie: candidate, headers: { "x-exam-session-id": sessionId } });
     const post = (path: string) => request(a + path, { cookie: candidate, method: "POST", data: { sessionId } });
     expectCode(await request(a, { cookie: otherCandidate }), 403, "FORBIDDEN");
@@ -99,6 +113,7 @@ describe("Taking an exam: ownership, keys, saving, the heartbeat, deadlines and 
     expect(reissued.status).toBe(201);
     const expiring = await start(otherCandidate, reissued.data[0].key);
     expect(expiring.status).toBe(201);
+    await beginRules(otherCandidate, expiring.data.id);
     await db.query("update attempts set deadline_at = now() - interval '1 minute' where id = $1", [expiring.data.id]);
     expectCode(await request("/api/cron/finalize"), 401, "UNAUTHENTICATED");
     // The sweep closes every expired attempt in the database, and the HTTP test files share one: attempts other files left
@@ -314,4 +329,107 @@ describe("Taking an exam: ownership, keys, saving, the heartbeat, deadlines and 
     expect(closed.rows[0]).toEqual({ status: "auto_submitted", same: true });
     expect(await post("/submit")).toMatchObject({ status: 200, data: { status: "auto_submitted" } });
   }, 90_000);
+
+  it("does not start the clock or consume the activation key until rules are acknowledged", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(serverLogs()); });
+    const examiner = await login("examiner");
+    const candidate = await login("candidate2");
+    const stranger = await login("candidate");
+    const draft = await createDraft(examiner, {
+      title: "Rules before clock", durationMin: 10, totalMarks: 1,
+      settings: { integrityMode: "standard", sequentialReveal: false },
+    });
+    expect((await request(draft.questions, { cookie: examiner, method: "POST", data: {
+      type: "single", text: "2 + 2", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "4", isCorrect: true }, { id: "b", text: "5", isCorrect: false }],
+    } })).status).toBe(201);
+    const fixture = await activate(examiner, draft);
+
+    expectCode(await request(`/api/attempts/${crypto.randomUUID()}/begin`, {
+      cookie: candidate, method: "POST", data: { takeover: true, deviceCheck: true },
+    }), 403, "FORBIDDEN");
+
+    const opened = await fixture.open(candidate);
+    expect(opened, JSON.stringify(opened)).toMatchObject({
+      status: 201, data: { awaitingRules: true, totalQuestions: 1 },
+    });
+    const attemptId = opened.data.id as string;
+    const before = await db.query<{ status: string; awaiting: boolean; started: Date; deadline: Date }>(
+      `select status, coalesce((settings->>'awaitingRules')::boolean, false) as awaiting,
+        started_at as started, deadline_at as deadline from attempts where id = $1`, [attemptId]);
+    expect(before.rows[0]).toMatchObject({ status: "in_progress", awaiting: true });
+    expect((await db.query<{ status: string }>(
+      "select status from activation_keys where enrollment_id = $1 and status = 'active'", [fixture.enrollmentId],
+    )).rows).toHaveLength(1);
+
+    const state = await request(`/api/attempts/${attemptId}`, { cookie: candidate });
+    expect(state.data).toMatchObject({ awaitingRules: true });
+    // Projected remaining time stays near the full duration while reading rules (clock has not started).
+    const left = Math.ceil((Date.parse(state.data.deadlineAt) - Date.parse(state.serverNow)) / 1_000);
+    expect(left).toBeGreaterThan(9 * 60);
+    expect(left).toBeLessThanOrEqual(10 * 60);
+
+    expectCode(await request(`/api/attempts/${attemptId}/answers`, {
+      cookie: candidate, method: "PUT",
+      data: { sessionId: opened.data.sessionId, answers: [{ qid: crypto.randomUUID(), seq: 1, response: "a" }] },
+    }), 409, "RULES_REQUIRED");
+    expectCode(await request(`/api/attempts/${attemptId}/begin`, {
+      cookie: stranger, method: "POST", data: { takeover: true, deviceCheck: true },
+    }), 403, "FORBIDDEN");
+    expectCode(await request(`/api/attempts/${attemptId}/begin`, {
+      cookie: candidate, method: "POST", data: { takeover: true, deviceCheck: false },
+    }), 403, "DESKTOP_REQUIRED");
+
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const began = await beginRules(candidate, attemptId);
+    expect(began.data).toMatchObject({ awaitingRules: false });
+    const after = await db.query<{ status: string; awaiting: boolean; started: Date }>(
+      `select k.status, coalesce((a.settings->>'awaitingRules')::boolean, false) as awaiting, a.started_at as started
+       from attempts a join activation_keys k on k.enrollment_id = a.enrollment_id and k.status = 'used'
+       where a.id = $1 order by k.used_at desc nulls last limit 1`, [attemptId]);
+    expect(after.rows[0]).toMatchObject({ status: "used", awaiting: false });
+    expect(after.rows[0].started.getTime()).toBeGreaterThan(before.rows[0].started.getTime());
+
+    // begin is idempotent once the clock has started.
+    const again = await request(`/api/attempts/${attemptId}/begin`, {
+      cookie: candidate, method: "POST", data: { sessionId: began.data.sessionId },
+    });
+    expect(again).toMatchObject({ status: 200, data: { awaitingRules: false, sessionId: began.data.sessionId } });
+  }, 60_000);
+
+  it("closes an awaiting-rules real exam when the window ends so publish is not blocked forever", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(serverLogs()); });
+    const examiner = await login("examiner");
+    const candidate = await login("candidate2");
+    const draft = await createDraft(examiner, {
+      title: "Rules abandoned blocks publish", durationMin: 10, totalMarks: 1,
+      settings: { integrityMode: "standard", sequentialReveal: false },
+    });
+    expect((await request(draft.questions, { cookie: examiner, method: "POST", data: {
+      type: "single", text: "1 + 1", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "2", isCorrect: true }, { id: "b", text: "3", isCorrect: false }],
+    } })).status).toBe(201);
+    const fixture = await activate(examiner, draft);
+    const opened = await fixture.open(candidate);
+    expect(opened).toMatchObject({ status: 201, data: { awaitingRules: true } });
+    const attemptId = opened.data.id as string;
+
+    // Candidate left on the rules screen; placeholder deadline is the exam window end.
+    await db.query(
+      "update attempts set deadline_at = now() - interval '2 minutes' where id = $1",
+      [attemptId],
+    );
+    await db.query("update exams set ends_at = now() - interval '1 second' where id = $1", [fixture.examId]);
+
+    const swept = await request("/api/cron/finalize", { headers: { authorization: `Bearer ${cronSecret}` } });
+    expect(swept).toMatchObject({ status: 200, data: { finalized: expect.any(Number) } });
+    const closed = await db.query<{ status: string; awaiting: boolean }>(
+      `select status, coalesce((settings->>'awaitingRules')::boolean, false) as awaiting from attempts where id = $1`,
+      [attemptId],
+    );
+    expect(closed.rows[0]).toMatchObject({ status: "auto_submitted", awaiting: true });
+
+    const publish = await request(fixture.exam + "/results/publish", { cookie: examiner, method: "POST" });
+    expect(publish, JSON.stringify(publish)).toMatchObject({ status: 200, data: { published: true } });
+  }, 60_000);
 });

@@ -1,10 +1,11 @@
 import { and, count, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
-import { activationKeys, attempts, attemptQuestions, enrollments, gaps, incidents, integrityEvents, reattemptRequests, snapshots } from "../../db/schema";
+import { activationKeys, attempts, attemptQuestions, enrollments, exams, gaps, incidents, integrityEvents, reattemptRequests, snapshots } from "../../db/schema";
 import type { eventInput } from "@/lib/contracts/operations";
 import type { z } from "zod";
 import { audit } from "./admin";
 import type { Tx } from "./database";
 import { fail } from "./errors";
+import { notify } from "./notifications";
 import { AWAY_GRACE_SECONDS } from "@/lib/contracts/core";
 
 type Attempt = typeof attempts.$inferSelect;
@@ -72,6 +73,18 @@ export async function voidAttempt(tx: Tx, attempt: Attempt, now: Date, adminActi
       status: adminAction ? "pending_admin" : "pending_examiner" }).onConflictDoNothing();
   }
   await audit(tx, attempt.candidateId, "attempt_voided", "attempt", attempt.id, { after: { strikes } });
+  // Admin-driven voids (e.g. approve path) notify from decideRequest; integrity voids notify here.
+  if (!adminAction) {
+    const [exam] = await tx.select({ title: exams.title }).from(exams).where(eq(exams.id, attempt.examId));
+    await notify(tx, [attempt.candidateId], {
+      kind: "request",
+      title: exam ? `Attempt voided · ${exam.title}` : "Attempt voided",
+      body: strikes >= 2
+        ? "Your enrollment is blocked after two integrity decisions. An administrator can restore access."
+        : "Your attempt was voided for review. A re-attempt request has been opened for examiner and administrator decision.",
+      link: "/candidate",
+    });
+  }
   return updated;
 }
 
@@ -95,6 +108,14 @@ export async function settleDeparture(tx: Tx, attempt: Attempt, now: Date) {
   return updated;
 }
 
+/** Rejects anything that is not a small JPEG data URL (used by the pre-start camera gate and integrity frames). */
+export function assertJpegFrame(frame: string) {
+  const file = Buffer.from(frame.slice("data:image/jpeg;base64,".length), "base64");
+  if (file.length < 4 || file.length > 52_500 || file.readUInt16BE(0) !== 0xffd8 || file.readUInt16BE(file.length - 2) !== 0xffd9) {
+    fail(400, "INVALID_FRAME", "Send valid JPEG camera frames.");
+  }
+}
+
 export async function recordSignal(tx: Tx, attempt: Attempt, now: Date, input: Event) {
   if (input.qid) {
     const [question] = await tx.select({ seenAt: attemptQuestions.seenAt }).from(attemptQuestions)
@@ -109,10 +130,12 @@ export async function recordSignal(tx: Tx, attempt: Attempt, now: Date, input: E
       .where(and(eq(enrollments.id, attempt.enrollmentId), eq(enrollments.cameraException, true)));
     if (excused) fail(400, "INVALID_SIGNAL", "This signal is unavailable.");
   }
-  if (input.frames && input.frames.some((frame) => {
-    const file = Buffer.from(frame.slice("data:image/jpeg;base64,".length), "base64");
-    return file.length < 4 || file.length > 52_500 || file.readUInt16BE(0) !== 0xffd8 || file.readUInt16BE(file.length - 2) !== 0xffd9;
-  })) fail(400, "INVALID_FRAME", "Send valid JPEG camera frames.");
+  // camera_return must carry stills: a bare flag would let a forged client clear the absence clock.
+  // Prefer three frames; accept at least one so a partial capture still clears absence (browser capture faults).
+  if (input.type === "camera_return" && (!input.frames || input.frames.length < 1)) {
+    fail(400, "INVALID_SIGNAL", "Camera return requires at least one JPEG frame.");
+  }
+  if (input.frames) input.frames.forEach(assertJpegFrame);
   const [recent] = await tx.select({ total: count() }).from(integrityEvents).where(and(eq(integrityEvents.attemptId, attempt.id),
     gte(integrityEvents.at, new Date(now.getTime() - 60_000))));
   if (recent.total >= 120) fail(429, "SIGNAL_RATE_LIMIT", "Too many integrity events.");

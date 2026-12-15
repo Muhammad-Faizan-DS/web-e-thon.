@@ -1,0 +1,1 @@
+ALTER TABLE "org_settings" ALTER COLUMN "name" SET DEFAULT 'Fairmark';

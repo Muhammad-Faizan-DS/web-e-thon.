@@ -71,6 +71,12 @@ export async function decideRequest(actor: Actor, input: z.infer<typeof requestP
     const [updated] = await tx.update(reattemptRequests).set({ status, adminId: actor.id, adminReason: input.reason, decidedAt: now })
       .where(eq(reattemptRequests.id, request.id)).returning();
     await audit(tx, actor.id, `request_${status}`, "reattempt", request.id, { reason: input.reason, after: { cooldownUntil } });
+    await notify(tx, [attempt.candidateId], {
+      kind: "request",
+      title: status === "approved" ? `Re-attempt approved · ${exam.title}` : `Re-attempt declined · ${exam.title}`,
+      body: input.reason,
+      link: "/candidate",
+    });
     return { ...updated, cooldownUntil };
   });
 }
@@ -85,6 +91,9 @@ export async function unblock(actorId: string, enrollmentId: string, reason: str
     await tx.update(enrollments).set({ strikes: 0 }).where(eq(enrollments.id, enrollmentId));
     const cooldownUntil = await scheduleReplacement(tx, enrollmentId, new Date());
     await audit(tx, actorId, "enrollment_unblocked", "enrollment", enrollmentId, { reason, after: { cooldownUntil } });
+    await notify(tx, [row.candidateId], {
+      kind: "request", title: `Access restored · ${exam.title}`, body: reason, link: "/candidate",
+    });
     return { id: enrollmentId, status: "cooldown", cooldownUntil };
   });
 }
