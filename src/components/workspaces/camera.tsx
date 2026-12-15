@@ -181,19 +181,25 @@ export async function monitorCamera(video: HTMLVideoElement, warning: (signal: C
       };
       if (!signal) {
         // Tell the server the face is back so the 10-minute absence clock stops (stills required — no bare flag).
+        // Prefer three frames; accept fewer so a partial capture does not leave them falsely away.
         if (absent) {
-          absent = false;
           const frames = capture();
-          if (frames.length === 3) warning("camera_return", frames);
+          if (frames.length >= 1) {
+            absent = false;
+            warning("camera_return", frames);
+          }
+          // If capture yielded nothing, keep absent so the next tick retries instead of stuck-away.
         }
         else if (warned) cleared?.();
         warned = false;
         return;
       }
       if (signal !== "camera_no_face" && absent) {
-        absent = false;
         const frames = capture();
-        if (frames.length === 3) warning("camera_return", frames);
+        if (frames.length >= 1) {
+          absent = false;
+          warning("camera_return", frames);
+        }
       }
       if (now - since < persistFor[signal as keyof typeof persistFor] || now - (lastSent.get(signal) ?? -Infinity) < 20_000) return;
       const frames = capture();

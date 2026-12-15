@@ -52,7 +52,8 @@ export const eventInput = mutateAttempt.extend({
   type: integrityType,
   qid: id.optional(),
   chars: z.number().int().min(0).max(24_000).optional(),
-  frames: z.array(z.string().max(70_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/)).length(3).optional(),
+  // Prefer three stills; accept 1–3 so a partial capture can still clear camera absence (never a bare flag).
+  frames: z.array(z.string().max(70_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/)).min(1).max(3).optional(),
 }).strict();
 export const explanationInput = mutateAttempt.extend({ explanation: z.string().trim().min(10).max(2_000) }).strict();
 export const announcementInput = z.object({ message: z.string().trim().min(1).max(2_000), candidateId: id.optional() }).strict();

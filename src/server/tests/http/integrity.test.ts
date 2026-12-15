@@ -79,7 +79,11 @@ describe("Integrity: review and strict modes, re-attempt requests and the camera
     await signal("camera_no_face");
     expect(await absentSince()).not.toBeNull();
     expectCode(await signal("camera_return"), 400, "INVALID_SIGNAL"); // bare return rejected
-    await signal("camera_return", { frames });
+    await signal("camera_return", { frames: [testJpeg] }); // one still is enough to clear absence
+    expect(await absentSince()).toBeNull();
+    await signal("camera_no_face");
+    expect(await absentSince()).not.toBeNull();
+    await signal("camera_return", { frames }); // three frames still accepted
     expect(await absentSince()).toBeNull();
 
     // A candidate excused from the camera is not watched: their camera signals are refused and start no absence clock.

@@ -131,8 +131,9 @@ export async function recordSignal(tx: Tx, attempt: Attempt, now: Date, input: E
     if (excused) fail(400, "INVALID_SIGNAL", "This signal is unavailable.");
   }
   // camera_return must carry stills: a bare flag would let a forged client clear the absence clock.
-  if (input.type === "camera_return" && (!input.frames || input.frames.length !== 3)) {
-    fail(400, "INVALID_SIGNAL", "Camera return requires three JPEG frames.");
+  // Prefer three frames; accept at least one so a partial capture still clears absence (browser capture faults).
+  if (input.type === "camera_return" && (!input.frames || input.frames.length < 1)) {
+    fail(400, "INVALID_SIGNAL", "Camera return requires at least one JPEG frame.");
   }
   if (input.frames) input.frames.forEach(assertJpegFrame);
   const [recent] = await tx.select({ total: count() }).from(integrityEvents).where(and(eq(integrityEvents.attemptId, attempt.id),
