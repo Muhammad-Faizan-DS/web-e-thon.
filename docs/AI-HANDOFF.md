@@ -8,7 +8,7 @@
 > Read this whole file once before your first task. Re-read §3 (non-negotiables), §6–§9 (how code is written here) and
 > §13 (checklist) before every task.
 >
-> Last updated: 15 Dec 2026, main at `004d661`.
+> Last updated: 15 Dec 2026, main at `5160098`.
 
 ---
 
@@ -386,7 +386,7 @@ Rules for every AI feature:
 
 ## 10. Production state (15 Dec 2026)
 
-- Live: `https://fairmark-app.vercel.app` (Vercel project `fairmark-app`), main at `004d661`.
+- Live: `https://fairmark-app.vercel.app` (Vercel project `fairmark-app`), production follows `main`.
 - `/api/health` shows **degraded**: migrations applied **16 / 18** (0016 question corrections and 0017 question links
   are on main but not applied to production). Fix: run the production migration workflow (§7). `AUTH_URL` is unset
   (optional).
@@ -409,21 +409,23 @@ Owner rules for this list: **#17 (dropout warning) is skipped.** Every feature t
 | 3 | Double punishment prevention (error carried forward) | `follow-through.ts` (table `question_links`, migration 0017) | `/api/exams/:id/follow-through` | `follow-through.tsx` |
 | 4 | Out-of-syllabus detector | `syllabus-check.ts` | `/api/exams/:id/syllabus-check` | `syllabus-check.tsx` (Questions tab) |
 
-### Built and pushed, waiting for review/merge (each branch is off main; CI was green locally)
+### Also merged to main (15 Dec 2026)
 
-| # | Feature | Branch | Notes |
+| # | Feature | PR | Where |
 |---|---|---|---|
-| fix | Syllabus check matches word forms ("algebra" ↔ "algebraic") | PR #23 `claude/syllabus-word-forms-1797233448` | `sameRoot()` in syllabus-check.ts |
-| fix | Rechecking shows groups (no chaining, max 40) | `claude/recheck-groups-1797233916` | seed-based grouping; "Set ticked answers to [mark]" |
-| 2 | Writing-style bias detector (English / simple English / Roman Urdu) | `claude/writing-style-bias-1797239888` | `marking-bias.ts`, GET `/api/exams/:id/analytics/writing-style`; no external service |
-| 19 | Automated result verification | `claude/result-verification-1797250677` | `result-verification.ts`, GET `/api/exams/:id/results/verify`; read-only checks under Publish |
-| 5 | Exam time simulator | `claude/exam-time-simulator-1797261482` | `time-simulator.ts`, GET `/api/exams/:id/time-estimate` |
-| 6 | Personal AI examiner (adaptive levels 1–5) | `claude/ai-examiner-1797272321` | `ai-examiner.ts`, table `ai_examiner_rounds` (**migration 0018**), candidate course page |
-| 8 | Handwritten exam grading (photo → transcript → copilot suggestion) | `claude/handwritten-grading-1797283061` | `handwritten.ts`, `vision()` in ai-provider, no migration; live AI path untested without a key |
-| 9 | Personal exam simulator (mock exam) | PR #24 `claude/mock-exam-1797293866` | `mock-exam.ts`, GET `/api/candidate/courses/:id/mock-exam`; browser-checked |
+| fix | Syllabus check matches word forms ("algebra" ↔ "algebraic") | #23 | `sameRoot()` in `syllabus-check.ts` |
+| fix | Rechecking shows groups (no chaining, max 40) | #25 | `rechecking.ts`; "Set ticked answers to [mark]" |
+| 2 | Writing-style bias detector (English / simple English / Roman Urdu) | #26 | `marking-bias.ts`, GET `/api/exams/:id/analytics/writing-style`; no external service |
+| 19 | Automated result verification | #27 | `result-verification.ts`, GET `/api/exams/:id/results/verify`; read-only checks under Publish |
+| 5 | Exam time simulator | #28 | `time-simulator.ts`, GET `/api/exams/:id/time-estimate` (Questions tab) |
+| 8 | Handwritten exam grading (photo → transcript → copilot suggestion) | #29 | `handwritten.ts`, `vision()` in ai-provider, no migration; live AI path untested without a key |
+| 9 | Personal exam simulator (mock exam) | #24 | `mock-exam.ts`, GET `/api/candidate/courses/:id/mock-exam` |
 
-Merge order advice: fixes first (#23, recheck), then #2, #19, #5, #8, #9 (no migrations), then #6 (migration 0018 — run
-production migrations first).
+### Waiting: needs the production migration first
+
+| # | Feature | PR | Notes |
+|---|---|---|---|
+| 6 | Personal AI examiner (adaptive levels 1–5) | #30 `claude/ai-examiner-1797272321` | `ai-examiner.ts`, table `ai_examiner_rounds` (**migration 0018**). Run production migrations (§7) — production is also still missing 0016 and 0017 — then merge. |
 
 ### Still to build (in this order): #10, #11, #12, #13, #14, #15, #16, #18, #20–#29 (skip #17)
 
