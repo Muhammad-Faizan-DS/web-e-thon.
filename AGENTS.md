@@ -2,6 +2,8 @@
 
 **Read `PRD.md` before any task. It is the single source of truth.** The official problem statement overrides it; nothing else does.
 
+**Then read `docs/AI-HANDOFF.md`: the engineering handbook (house style, patterns, feature status, lessons learned). Follow it over your own habits.**
+
 ## Hard rules
 - One repository, one long-lived branch: `main`. Never force-push `main`.
 - Every protected route/action enforces auth + role + ownership on the SERVER (PRD §4, BR-01).
