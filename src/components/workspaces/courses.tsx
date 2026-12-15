@@ -7,6 +7,7 @@ import { BookOpen, FileText, Link2, PlayCircle, Presentation } from "lucide-reac
 import { Feedback, Heading, Status, formatDate } from "./common";
 import { RequestError, request, useAction, useResource } from "./client";
 import { CoursePractice } from "./course-practice";
+import { AiExaminer } from "./ai-examiner";
 import { MockExam } from "./mock-exam";
 import { courseInput } from "@/lib/contracts/courses";
 import { MyGrades } from "./gradebook";
@@ -354,6 +355,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
           }}>Practise this paper</button>}</li>)}</ul>}
       </section>
       {courseId && <CoursePractice courseId={courseId} paperId={practicePaper} />}
+      {courseId && <AiExaminer courseId={courseId} />}
       {courseId && <MockExam courseId={courseId} />}
       {courseId && <MyGrades courseId={courseId} />}
       {courseId && data.course.outcomes.length > 0 && <MyOutcomes courseId={courseId} />}
