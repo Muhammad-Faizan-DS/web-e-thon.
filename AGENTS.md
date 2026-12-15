@@ -2,6 +2,8 @@
 
 **Read `PRD.md` before any task. It is the single source of truth.** The official problem statement overrides it; nothing else does.
 
+**Then read `docs/HANDBOOK.md` in full.** It is the engineering handbook: how features are built here layer by layer, the house code and UI style, testing, migrations, AI rules, multi-agent git rules, past problems and their fixes, and the definition of done. Check `docs/QA-FINDINGS.md` before changing an area.
+
 ## Hard rules
 - One repository, one long-lived branch: `main`. Never force-push `main`.
 - Every protected route/action enforces auth + role + ownership on the SERVER (PRD §4, BR-01).
@@ -13,7 +15,7 @@
 - **Backend:** `db/**` (schema, migrations), `src/server/**` (services), `src/app/api/**` (HTTP routes), `src/lib/contracts/**` (Zod contracts), `scripts/seed.ts`.
 - **Public pages:** `src/app/page.tsx` + `src/components/landing/**` (homepage), `src/app/(auth)/login` (sign-in), `src/app/verify/[code]` (QR target, keep the URL).
 - **Signed-in app:** `src/app/(app)/{admin,examiner,candidate}` (role pages), `src/components/dashboard/**` (shell, nav, guard, role views), `src/components/workspaces/**` (role workspaces), `src/hooks/**`.
-- **Design:** tokens in `src/app/globals.css` (see DESIGN.md); the signed-in skin is `src/app/(app)/portal-skin.css` on top of the scoped structural `portal-base.css`. Shared Tailwind UI kit: `src/components/ui/**`, `src/components/common/**`.
+- **Design:** tokens in `src/app/globals.css` (see DESIGN.md); the signed-in skin is `src/app/(app)/portal-skin.css` on top of the scoped structural `portal-base.css`. The signed-in app uses plain HTML with the portal CSS classes (no Tailwind utilities); the Tailwind UI kit `src/components/ui/**` is for public pages only (handbook §10).
 - Contract changes go with their server change and route in the same commit.
 
 ## Working pattern
