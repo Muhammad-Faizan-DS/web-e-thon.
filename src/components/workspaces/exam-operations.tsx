@@ -15,6 +15,8 @@ import { WritingStyleCheck } from "./writing-style";
 import { CarriedForward } from "./follow-through";
 import { QuestionCorrections } from "./corrections";
 import { HandwrittenSheet, type Sheets } from "./handwritten";
+import { VerticalGrading } from "./vertical-grading";
+import { GradingConsistency } from "./grading-consistency";
 
 export { MonitorPanel } from "./live-monitor";
 
@@ -51,6 +53,11 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
       {data.attempts.length > 0 && <MarkRechecks examId={exam.id} onChanged={afterCopilot} />}
       {data.attempts.length > 0 && <WritingStyleCheck examId={exam.id} onChanged={afterCopilot} />}
       {data.attempts.length > 0 && <CarriedForward examId={exam.id} onChanged={afterCopilot} />}
+      {data.attempts.length > 0 && <GradingConsistency examId={exam.id} />}
+      {data.attempts.length > 0 && <VerticalGrading attempts={data.attempts} published={data.published} busy={job.busy}
+        onGrade={(attemptId, qid, body) => void job.run(() => data.published
+          ? request(api + "/results/regrade", "POST", { ...body, attemptId, qid, reason: body.reason })
+          : request(`/api/answers/${attemptId}/${qid}/grade`, "PATCH", body), data.published ? "Result regraded." : "Marks saved.")} />}
       {!data.attempts.length && <p className="empty">No candidate submissions yet.</p>}
       {data.attempts.map((attempt) => <details key={attempt.id}><summary>{attempt.candidate} · {attempt.score === null ? "Grading pending" : `${attempt.score} / ${exam.totalMarks}`}</summary>
         {attempt.questions.map((item) => <article className="panel" key={item.qid}>

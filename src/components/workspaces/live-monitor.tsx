@@ -79,8 +79,10 @@ export function MonitorPanel({ examId, readOnly = false }: { examId: string; rea
         {tiles.map((tile) => <button key={tile.enrollmentId} className="tile" aria-pressed={tile.enrollmentId === selected}
           data-attention={needsAttention(tile)} onClick={() => setSelected(tile.enrollmentId === selected ? null : tile.enrollmentId)}>
           <span className="tile-head"><span className="conn" data-state={tile.connection} title={tile.connection} />
-            <strong>{tile.name}</strong>{tile.handRaisedAt && <span className="badge hand" title={tile.handMessage ?? "Asked for help"}>✋</span>}</span>
-          <span className="tile-status"><Status value={tile.status} />{tile.inReviewPause && <span className="badge warn">paused</span>}</span>
+            <strong>{tile.name}</strong>{tile.handRaisedAt && <span className="badge hand" title={tile.handMessage ?? "Asked for help"}>help</span>}</span>
+          <span className="tile-status"><Status value={tile.awaitingRules ? "awaiting_rules" : tile.status} />
+            {tile.awaitingRules && <span className="badge">reading rules</span>}
+            {tile.inReviewPause && <span className="badge warn">paused</span>}</span>
           {tile.total > 0 && <span className="progress" aria-label={`${tile.answered} of ${tile.total} answered`}>
             <span style={{ width: `${Math.round(tile.answered / tile.total * 100)}%` }} /></span>}
           <span className="tile-meta"><span>{tile.total ? `${tile.answered}/${tile.total} answered` : "Not started"}</span>
@@ -128,19 +130,29 @@ function AllCandidatesMenu({ api, exam, onDone }: { api: string; exam: Monitor["
   </div>;
 }
 
+type Alert = { key: string; tile: Tile; at: string | null; text: string; tone: string; group: string };
+
 function AlertsInbox({ data, onOpen }: { data: Monitor; onOpen: (enrollmentId: string) => void }) {
-  const alerts = data.candidates.flatMap((tile) => [
-    ...(tile.handRaisedAt ? [{ key: tile.enrollmentId + "hand", tile, at: tile.handRaisedAt, text: `asked for help${tile.handMessage ? `: “${tile.handMessage}”` : ""}`, tone: "warn" }] : []),
-    ...(tile.connection === "offline" ? [{ key: tile.enrollmentId + "off", tile, at: tile.lastHeartbeatAt, text: "lost connection", tone: "warn" }] : []),
-    ...(tile.keyLocked ? [{ key: tile.enrollmentId + "key", tile, at: null, text: "locked their key after 5 wrong tries", tone: "bad" }] : []),
+  const alerts: Alert[] = data.candidates.flatMap((tile) => [
+    ...(tile.handRaisedAt ? [{ key: tile.enrollmentId + "hand", tile, at: tile.handRaisedAt, text: `asked for help${tile.handMessage ? `: “${tile.handMessage}”` : ""}`, tone: "warn", group: "Help requests" }] : []),
+    ...(tile.connection === "offline" ? [{ key: tile.enrollmentId + "off", tile, at: tile.lastHeartbeatAt, text: `lost connection · ${tile.gapSeconds}s offline on server clock · credit up to unused gap`, tone: "warn", group: "Connection" }] : []),
+    ...(tile.awaitingRules ? [{ key: tile.enrollmentId + "rules", tile, at: tile.lastHeartbeatAt, text: "still on the rules screen (clock not started)", tone: "", group: "Starting" }] : []),
+    ...(tile.keyLocked ? [{ key: tile.enrollmentId + "key", tile, at: null, text: "locked their key after 5 wrong tries", tone: "bad", group: "Access" }] : []),
     ...data.incidents.filter((incident) => incident.reviewStatus === "unreviewed" && incident.attemptId === tile.attemptId).map((incident) => ({
-      key: incident.id, tile, at: incident.endedAt, text: incident.summary, tone: incident.priority === "priority" ? "bad" : incident.priority === "review" ? "warn" : "" })),
+      key: incident.id, tile, at: incident.endedAt, text: incident.summary,
+      tone: incident.priority === "priority" ? "bad" : incident.priority === "review" ? "warn" : "",
+      group: incident.priority === "priority" ? "Priority integrity" : "Integrity review",
+    })),
   ]).sort((a, b) => Date.parse(b.at ?? "0") - Date.parse(a.at ?? "0"));
-  return <section className="panel inbox"><h2>Alerts</h2><p className="muted">Signals for review, newest first. Nothing here is automatic.</p>
+  const groups = [...new Map(alerts.map((alert) => [alert.group, alerts.filter((row) => row.group === alert.group)])).entries()];
+  return <section className="panel inbox"><h2>Alerts</h2><p className="muted">Grouped signals for review, newest first inside each group. Nothing here is automatic.</p>
     {!alerts.length && <p className="empty">All quiet.</p>}
-    <ul>{alerts.slice(0, 40).map((alert) => <li key={alert.key} data-tone={alert.tone}>
-      <button className="link" onClick={() => onOpen(alert.tile.enrollmentId)}><strong>{alert.tile.name}</strong> {alert.text}</button>
-      {alert.at && <small>{new Date(alert.at).toLocaleTimeString()}</small>}</li>)}</ul>
+    {groups.map(([label, rows]) => <div key={label}>
+      <h3>{label} <span className="count">{rows.length}</span></h3>
+      <ul>{rows.slice(0, 20).map((alert) => <li key={alert.key} data-tone={alert.tone}>
+        <button className="link" onClick={() => onOpen(alert.tile.enrollmentId)}><strong>{alert.tile.name}</strong> {alert.text}</button>
+        {alert.at && <small>{new Date(alert.at).toLocaleTimeString()}</small>}</li>)}</ul>
+    </div>)}
     <h3>Announcements</h3>
     {!data.announcements.length && <p className="empty">No announcements yet.</p>}
     <ul>{data.announcements.slice(0, 8).map((item) => <li key={item.id}><span>{item.target ? `To ${item.target}: ` : ""}{item.message}</span>
@@ -159,10 +171,12 @@ function CandidatePanel({ tile, data, api, readOnly, job, reload, onClose }: {
   return <section className="panel candidate-panel" aria-label={`Candidate ${tile.name}`}>
     <div className="section-row"><div><h2>{tile.name}</h2><small>{tile.email}</small></div><button onClick={onClose} aria-label="Close candidate panel">✕</button></div>
     <dl className="facts">
-      <div><dt>Status</dt><dd><Status value={tile.status} /></dd></div>
+      <div><dt>Status</dt><dd><Status value={tile.awaitingRules ? "awaiting_rules" : tile.status} />
+        {tile.awaitingRules && <small> Reading rules — activation key and duration clock start when they continue.</small>}</dd></div>
       <div><dt>Progress</dt><dd>{tile.answered}/{tile.total} answered · {tile.lockedCount} locked · {tile.openCount} open{tile.openLimit !== null ? ` (limit ${tile.openLimit})` : ""}</dd></div>
-      <div><dt>Time left</dt><dd>{clock(tile.timeLeftSec)}</dd></div>
-      <div><dt>Connection</dt><dd>{tile.connection} · {tile.gapSeconds}s offline measured by server{tile.timeCreditSec ? ` · ${tile.timeCreditSec}s credited` : ""}</dd></div>
+      <div><dt>Time left</dt><dd>{tile.awaitingRules ? "Not started yet" : clock(tile.timeLeftSec)}</dd></div>
+      <div><dt>Connection</dt><dd>{tile.connection} · {tile.gapSeconds}s offline measured by server{tile.timeCreditSec ? ` · ${tile.timeCreditSec}s credited` : ""}
+        {tile.connection === "offline" && tile.gapSeconds > tile.timeCreditSec ? ` · up to ${tile.gapSeconds - tile.timeCreditSec}s can still be credited` : ""}</dd></div>
       {tile.handRaisedAt && <div><dt>Asked for help</dt><dd>{tile.handMessage ?? "No note"} <small>{new Date(tile.handRaisedAt).toLocaleTimeString()}</small></dd></div>}
     </dl>
     {!readOnly && active && <div className="stack">
