@@ -19,7 +19,7 @@ import { ResultMood } from "@/components/fun/result-mood";
 type CandidateExam = { id: string; title: string; instructions: string; startsAt: string; endsAt: string;
   accessStatus: string; attemptId: string | null; attemptStatus: string | null; availableSeconds: number; allowPaste: boolean;
   cooldownUntil: string | null; requestStatus: string | null; requestReason: string | null; reattemptKey: string | null; cameraCheck: boolean;
-  keyRequired?: boolean; examType?: string; integrityMode?: string };
+  keyRequired?: boolean; examType?: string; integrityMode?: string; courseId?: string | null };
 type ExamBuckets = { available: CandidateExam[]; upcoming: CandidateExam[]; completed: CandidateExam[] };
 type Result = { id: string; title: string; score: number; totalMarks: number; percentage: number | null; submittedAt: string;
   verifyCode: string; verifyUrl: string; qrDataUrl: string; coach?: boolean; questions: Array<{
@@ -45,11 +45,18 @@ export function Candidate({ section, examId, attemptId, userId, name }: { sectio
   </>;
 }
 
+/** Practice exams of a course with a course page live under My courses, so this list stays for graded exams. */
+const studyOnly = (item: CandidateExam) => item.examType === "practice" && Boolean(item.courseId);
+
 function ExamDashboard({ exams }: { exams: ExamBuckets }) {
+  const moved = [...exams.available, ...exams.upcoming].filter(studyOnly);
   return <><Heading title="My exams" note="Check your schedule and open an assigned assessment." />
+    {moved.length > 0 && <p className="muted study-moved">{moved.length === 1 ? "1 practice exam is" : `${moved.length} practice exams are`} waiting in{" "}
+      <Link href={moved.every((item) => item.courseId === moved[0].courseId) ? `/candidate/courses/${moved[0].courseId}` : "/candidate/courses"}>My courses</Link>,
+      with your practice packs and past papers.</p>}
     <div className="stack">{(["available", "upcoming", "completed"] as const).map((bucket) => <section className="panel" key={bucket}>
       <h2>{bucket === "available" ? "Available now" : bucket === "upcoming" ? "Upcoming" : "Completed"}</h2>
-      <DataTable headers={["Exam", "Schedule", "Access", "Action"]} rows={exams[bucket].map((item) => [
+      <DataTable headers={["Exam", "Schedule", "Access", "Action"]} rows={exams[bucket].filter((item) => !studyOnly(item)).map((item) => [
         <strong key="title">{item.title}</strong>, <div key="time">{formatDate(item.startsAt)}<small>Closes {formatDate(item.endsAt)}</small></div>,
         <Status key="access" value={item.attemptStatus === "in_progress" ? "in_progress" : item.accessStatus} />,
         <Link key="open" href={"/candidate/exams/" + item.id}>{item.attemptStatus === "in_progress" ? "Resume exam" : "View exam"}</Link>,

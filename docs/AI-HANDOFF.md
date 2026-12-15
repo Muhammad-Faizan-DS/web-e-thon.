@@ -418,6 +418,7 @@ Owner rules for this list: **#17 (dropout warning) is skipped.** Every feature t
 | 2 | Writing-style bias detector (English / simple English / Roman Urdu) | #26 | `marking-bias.ts`, GET `/api/exams/:id/analytics/writing-style`; no external service |
 | 19 | Automated result verification | #27 | `result-verification.ts`, GET `/api/exams/:id/results/verify`; read-only checks under Publish |
 | 5 | Exam time simulator | #28 | `time-simulator.ts`, GET `/api/exams/:id/time-estimate` (Questions tab) |
+| hub | Study hub: practice packs from the course bank; practice exams move to My courses | — | `practice-packs.ts` (table `practice_packs`, migration 0020), `/api/courses/:id/packs`; `practice-packs.tsx` (examiner course page), Practise section in `courses.tsx` |
 | 8 | Handwritten exam grading (photo → transcript → copilot suggestion) | #29 | `handwritten.ts`, `vision()` in ai-provider, no migration; live AI path untested without a key |
 | 9 | Personal exam simulator (mock exam) | #24 | `mock-exam.ts`, GET `/api/candidate/courses/:id/mock-exam` |
 

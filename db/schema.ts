@@ -530,6 +530,22 @@ export const pastPapers = pgTable("past_papers", {
 }, (t) => [index("past_papers_course_idx").on(t.courseId)]);
 
 /**
+ * Practice packs (PRD §24.13 study hub): a teacher's named set of objective questions from their course bank, for students
+ * to drill with instant feedback. Never marked or stored per student. A question that is also in one of the teacher's exams
+ * whose results are not out is held back from students until they are (answers are shown in practice).
+ */
+export const practicePacks = pgTable("practice_packs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  note: text("note").notNull().default(""),
+  questionIds: uuid("question_ids").array().notNull(),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: time("created_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+}, (t) => [index("practice_packs_course_idx").on(t.courseId)]);
+
+/**
  * Learning coach (PRD §24.14): after results are published, a candidate can ask why they lost marks on a question (or one
  * of its marking criteria) and practise the idea on fresh questions. Everything here is learning support kept apart from
  * the assessment: it never changes a mark, and practice questions never come from the exam's own questions.

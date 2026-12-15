@@ -12,7 +12,9 @@ import { candidateVivas } from "@/server/viva";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Candidate" };
 
-type ExamRow = { id: string; title: string; startsAt: Date; endsAt: Date; accessStatus: string; attemptStatus: string | null };
+type ExamRow = { id: string; title: string; startsAt: Date; endsAt: Date; accessStatus: string; attemptStatus: string | null; examType: string; courseId: string | null };
+/** Practice exams of a course with a course page live under My courses (study hub), so this page lists graded exams. */
+const studyOnly = (exam: ExamRow) => exam.examType === "practice" && Boolean(exam.courseId);
 
 function ExamCard({ exam, tone, when, href, cta }: { exam: ExamRow; tone: string; when: string; href: string; cta: string }) {
   return <li className={`exam-card tone-${tone}`}>
@@ -29,9 +31,11 @@ function ExamCard({ exam, tone, when, href, cta }: { exam: ExamRow; tone: string
 export default async function CandidateDashboard() {
   const user = await requireUser("candidate", "/candidate");
   const [buckets, results, vivas] = await Promise.all([candidateExams(user.id), candidateResults(user.id), candidateVivas(user.id)]);
-  const available = buckets.available as ExamRow[];
-  const upcoming = buckets.upcoming as ExamRow[];
-  const completed = buckets.completed as ExamRow[];
+  const all = buckets as Record<"available" | "upcoming" | "completed", ExamRow[]>;
+  const moved = [...all.available, ...all.upcoming].filter(studyOnly);
+  const available = all.available.filter((exam) => !studyOnly(exam));
+  const upcoming = all.upcoming.filter((exam) => !studyOnly(exam));
+  const completed = all.completed.filter((exam) => !studyOnly(exam));
   const next = available.find((exam) => exam.attemptStatus === "in_progress") ?? available[0];
   const latest = results[0];
   const scored = results.filter((result) => result.percentage !== null);
@@ -62,6 +66,9 @@ export default async function CandidateDashboard() {
           <Link className="button exam-card-cta" href={viva.href}>{viva.kind === "inquiry" ? (viva.started ? "Continue" : "Answer") : viva.started ? "Continue" : "Start"}<ArrowRight aria-hidden="true" size={15} /></Link></li>)}</ul>
       </section>}
       <section className="panel"><h2>My exams</h2>
+        {moved.length > 0 && <p className="muted study-moved">{moved.length === 1 ? "1 practice exam is" : `${moved.length} practice exams are`} waiting in{" "}
+          <Link href={moved.every((exam) => exam.courseId === moved[0].courseId) ? `/candidate/courses/${moved[0].courseId}` : "/candidate/courses"}>My courses</Link>,
+          with your practice packs and past papers.</p>}
         {available.length + upcoming.length === 0 ? <p className="empty">No open or upcoming exams. New ones appear here as soon as an examiner invites you.</p>
           : <ul className="exam-cards">
             {available.map((exam) => <ExamCard key={exam.id} exam={exam} tone="mint" when="Open now" href={`/candidate/exams/${exam.id}`}

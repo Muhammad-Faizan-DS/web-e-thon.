@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
-import { activationKeys, attempts, attemptQuestions, auditLog, enrollments, exams, reattemptRequests } from "../../db/schema";
+import { activationKeys, attempts, attemptQuestions, auditLog, courses, enrollments, exams, reattemptRequests } from "../../db/schema";
 import { type beginInput, type ExamSettings, type startInput } from "@/lib/contracts/core";
 import { CAMERA_GATE_TTL_MS, type cameraGateInput } from "@/lib/contracts/operations";
 import { type z } from "zod";
@@ -57,13 +57,15 @@ export async function candidateExams(candidateId: string) {
     allowPaste: enrollments.allowPaste, cameraCheck: exams.settings,
     cameraException: enrollments.cameraException,
     attemptId: attempts.id, attemptStatus: attempts.status, attemptDeadline: attempts.deadlineAt, awaitingRules: attempts.settings,
-    cooldownUntil: enrollments.cooldownUntil,
+    cooldownUntil: enrollments.cooldownUntil, courseId: courses.id,
     requestStatus: reattemptRequests.status, requestReason: reattemptRequests.adminReason,
     replacementId: activationKeys.id, replacementHash: activationKeys.keyHash,
   }).from(enrollments).innerJoin(exams, eq(exams.id, enrollments.examId))
     .leftJoin(attempts, and(eq(attempts.enrollmentId, enrollments.id), recentAttemptCondition))
     .leftJoin(reattemptRequests, eq(reattemptRequests.attemptId, attempts.id))
     .leftJoin(activationKeys, and(eq(activationKeys.enrollmentId, enrollments.id), eq(activationKeys.status, "active")))
+    // The exam's course page, if its examiner made one for this course code (one per examiner and code).
+    .leftJoin(courses, and(eq(courses.ownerId, exams.examinerId), sql`${courses.code} = upper(regexp_replace(trim(${exams.course}), '\\s+', ' ', 'g'))`))
     .where(and(eq(enrollments.candidateId, candidateId), eq(exams.status, "published"))).orderBy(asc(exams.startsAt));
   const buckets = { available: [] as unknown[], upcoming: [] as unknown[], completed: [] as unknown[] };
   for (const { cameraCheck, cameraException, replacementId, replacementHash, attemptDeadline, awaitingRules, ...row } of rows) {

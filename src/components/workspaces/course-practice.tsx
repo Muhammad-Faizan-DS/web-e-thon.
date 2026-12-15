@@ -11,7 +11,7 @@ import { useResource } from "./client";
  */
 type Option = { id: string; text: string; isCorrect?: boolean };
 type Question = {
-  id: string; paperId: string; paper: string; topic: string; type: "single" | "multi" | "written"; text: string; marks: number; options: Option[];
+  id: string; paperId: string; paper: string; topic: string; alsoIn?: string[]; type: "single" | "multi" | "written"; text: string; marks: number; options: Option[];
   rubric?: { criteria: Array<{ label: string; points: number; guidance?: string }>; modelAnswer: string | null };
 };
 type PracticeData = { course: { id: string; code: string; title: string }; papers: Array<{ id: string; title: string; questions: number }>;
@@ -38,7 +38,7 @@ export function CoursePractice({ courseId, paperId }: { courseId: string; paperI
     <h2 id="practice-heading">Practice</h2>
     <Feedback error={practice.error} pending={practice.pending} />
     {data && (data.questions.length === 0
-      ? <p className="empty">Nothing to practise yet. Practice uses past papers your examiner released with answers.</p>
+      ? <p className="empty">Nothing to practise yet. Practice uses your teacher&apos;s practice packs and past papers released with answers.</p>
       : <PracticeSession key={paperId ?? "all"} courseId={courseId} data={data} initialPaper={paperId} />)}
   </section>;
 }
@@ -52,8 +52,9 @@ function PracticeSession({ courseId, data, initialPaper }: { courseId: string; d
   const [index, setIndex] = useState(0);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [tally, setTally] = useState<Tally>(() => readTally(courseId));
-  const pool = data.questions.filter((question) => (!paper || question.paperId === paper) && (!topics.length || topics.includes(question.topic)));
-  const available = [...new Set(data.questions.filter((question) => !paper || question.paperId === paper).map((question) => question.topic))].sort();
+  const inSource = (question: Question) => !paper || question.paperId === paper || Boolean(question.alsoIn?.includes(paper));
+  const pool = data.questions.filter((question) => inSource(question) && (!topics.length || topics.includes(question.topic)));
+  const available = [...new Set(data.questions.filter(inSource).map((question) => question.topic))].sort();
 
   function start(questions: Question[]) {
     setQueue(shuffle(questions).map((question) => ({ ...question, options: shuffle(question.options) })));
@@ -91,10 +92,10 @@ function PracticeSession({ courseId, data, initialPaper }: { courseId: string; d
 
   const seen = Object.entries(tally).filter(([name]) => data.topics.some((topic) => topic.name === name));
   return <div className="practice-setup">
-    <p className="muted">Questions from past papers released with answers. Check each answer as you go; nothing is marked or sent to your examiner.</p>
+    <p className="muted">Questions from your teacher&apos;s practice packs and past papers released with answers. Check each answer as you go; nothing is marked or sent to your examiner.</p>
     <div className="practice-row">
-      <label>Paper<select value={paper} onChange={(event) => { setPaper(event.target.value); setTopics([]); }}>
-        <option value="">All papers ({data.questions.length} questions)</option>
+      <label>Paper or pack<select value={paper} onChange={(event) => { setPaper(event.target.value); setTopics([]); }}>
+        <option value="">Everything ({data.questions.length} questions)</option>
         {data.papers.map((item) => <option key={item.id} value={item.id}>{item.title} ({item.questions})</option>)}
       </select></label>
       <fieldset className="practice-sizes"><legend>Questions</legend>{SIZES.map((value) => <label key={value} className="check">
