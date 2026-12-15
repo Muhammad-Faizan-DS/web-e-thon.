@@ -10,6 +10,7 @@ import { AgreementPanel } from "./copilot-agreement";
 import { ClassInsights } from "./examiner-insights";
 import { WrittenSimilarity } from "./similarity";
 import { MarkRechecks } from "./rechecking";
+import { ResultVerification } from "./result-verification";
 import { WritingStyleCheck } from "./writing-style";
 import { CarriedForward } from "./follow-through";
 import { QuestionCorrections } from "./corrections";
@@ -39,6 +40,8 @@ export function GradingPanel({ exam, reload }: { exam: ExamDetail; reload: () =>
     <Feedback error={grade.error || job.error} pending={grade.pending} note={job.note} />
     {data && <><p className="muted">{data.published ? "Results are published." : data.windowEnded ? "Exam window closed." : "Results can be published after the exam window closes."}</p>
       <p>{data.blockers.ungraded} written to grade · {data.blockers.unreviewed} incidents to review · {data.blockers.inProgress} active · {data.blockers.pendingRequests} requests pending</p>
+      {data.attempts.length > 0 && <ResultVerification key={data.attempts.map((attempt) => `${attempt.id}:${attempt.score}:${attempt.questions.map((row) => row.awarded).join(",")}`).join("|") + data.published}
+        examId={exam.id} />}
       <CopilotSwitch examId={exam.id} copilot={copilot.data} reload={copilot.reload} />
       <VivaSwitch examId={exam.id} vivas={vivas.data} reload={vivas.reload} />
       <CoachSwitch examId={exam.id} coach={coach.data} reload={coach.reload} />

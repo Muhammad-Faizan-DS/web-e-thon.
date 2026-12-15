@@ -703,3 +703,4 @@
 :where(.portal-root) .rechecks summary h3{display:inline;margin:0}
 :where(.portal-root) .rechecks .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 :where(.portal-root) .recheck-form{flex-basis:100%}
+:where(.portal-root) .verification-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
