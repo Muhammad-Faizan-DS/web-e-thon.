@@ -716,3 +716,10 @@
 :where(.portal-root) .handwritten textarea{width:100%;font-family:var(--font-mono,ui-monospace,monospace)}
 @media (max-width:720px){:where(.portal-root) .handwritten-grid{grid-template-columns:1fr}}
 :where(.portal-root) .verification-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
+/* Study hub: practice packs (teacher editor) and the My exams pointer to My courses. */
+:where(.portal-root) .pack-editor{display:grid;gap:14px;margin-top:8px}
+:where(.portal-root) .pack-questions{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;min-width:0}
+:where(.portal-root) .pack-bank{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:420px;overflow:auto}
+:where(.portal-root) .pack-bank label{display:flex;gap:10px;align-items:flex-start;font-weight:400;cursor:pointer}
+:where(.portal-root) .pack-bank label>span{display:grid;gap:2px;min-width:0}
+:where(.portal-root) .study-moved{margin:0 0 14px}

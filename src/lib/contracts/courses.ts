@@ -62,3 +62,11 @@ export const releaseInput = z.object({
   /** Required when some of the paper's questions are still used in an exam whose results are not out. */
   acknowledge: z.boolean().default(false),
 }).strict();
+
+/** A practice pack: a titled set of objective questions from the course owner's bank (study hub). */
+export const practicePackInput = z.object({
+  title: z.string().trim().min(2).max(120),
+  note: z.string().trim().max(500).default(""),
+  questionIds: z.array(id).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, "Use each question once."),
+}).strict();
+export type PracticePackInput = z.infer<typeof practicePackInput>;

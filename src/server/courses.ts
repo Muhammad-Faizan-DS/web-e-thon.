@@ -15,6 +15,7 @@ import { audit } from "./admin";
 import { database, type Tx } from "./database";
 import { ApiError, fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
+import { memberPacks } from "./practice-packs";
 
 type Course = typeof courses.$inferSelect;
 type Db = Tx | ReturnType<typeof database>;
@@ -235,6 +236,7 @@ export function candidateCourse(candidateId: string, courseId: string) {
     const papers = await db.select({ id: pastPapers.id, examId: pastPapers.examId, includeAnswers: pastPapers.includeAnswers, includeRubrics: pastPapers.includeRubrics,
       note: pastPapers.note, releasedAt: pastPapers.releasedAt }).from(pastPapers).where(eq(pastPapers.courseId, course.id)).orderBy(desc(pastPapers.releasedAt));
     const criteria = await examsWithCriteria(db, papers.filter((paper) => paper.includeRubrics).map((paper) => paper.examId));
+    const packs = await memberPacks(db, course);
     return {
       course: { id: course.id, code: course.code, title: course.title, description: course.description, term: course.term, outcomes: course.outcomes,
         weeks: [...course.weeks].sort((a, b) => a.week - b.week), teacher },
@@ -246,6 +248,8 @@ export function candidateCourse(candidateId: string, courseId: string) {
         return { ...paper, hasCriteria: criteria.has(paper.examId), title: exam?.title ?? "Past paper", examType: exam?.examType ?? null, sat: mine.has(paper.examId), totalMarks: exam?.totalMarks ?? null,
           date: exam?.startsAt ?? null };
       }).filter((paper) => list.some((exam) => exam.id === paper.examId)),
+      /** Practice packs the teacher made from the course bank (only questions students may see are counted). */
+      packs: packs.map(({ id, title, note, questions }) => ({ id, title, note, questions: questions.length })),
     };
   });
 }
@@ -270,8 +274,8 @@ export function candidatePaper(candidateId: string, paperId: string) {
 }
 
 /**
- * Course practice: the questions of the course's papers released **with answers**, for self-paced revision on the candidate's
- * device. Nothing here is new to the candidate (every answer was already released), nothing is marked and nothing is stored.
+ * Course practice: the questions of the course's papers released **with answers**, plus the teacher's practice packs, for
+ * self-paced revision on the candidate's device. Nothing here is new to the candidate (every answer was already released), nothing is marked and nothing is stored.
  * A question that appears on several papers is listed once, under the most recent paper. Written questions are included
  * only when their paper was released with marking criteria and they have a model answer or criteria to compare with.
  */
@@ -284,7 +288,8 @@ export function coursePractice(candidateId: string, courseId: string) {
       .orderBy(desc(pastPapers.releasedAt))).filter((paper) => list.some((exam) => exam.id === paper.examId));
     const seen = new Set<string>();
     const sources = [];
-    const questions = [];
+    const questions: Array<{ id: string; paperId: string; paper: string; topic: string; type: string; text: string; marks: number;
+      options: Array<{ id: string; text: string; isCorrect?: boolean }>; rubric?: unknown; alsoIn?: string[] }> = [];
     for (const paper of papers) {
       const title = list.find((exam) => exam.id === paper.examId)!.title;
       let count = 0;
@@ -297,6 +302,20 @@ export function coursePractice(candidateId: string, courseId: string) {
           marks: question.marks, options: question.options, ...question.rubric ? { rubric: question.rubric } : {} });
       }
       if (count) sources.push({ id: paper.id, title, questions: count });
+    }
+    // Practice packs from the teacher's course bank. A question already listed (from a paper or another pack) is not
+    // repeated: it is tagged with this pack too (`alsoIn`), so practising the pack still gets all of its questions.
+    for (const pack of await memberPacks(db, course)) {
+      for (const question of pack.questions) {
+        const listed = questions.find((item) => item.id === question.id);
+        if (listed) listed.alsoIn = [...listed.alsoIn ?? [], pack.id];
+        else {
+          seen.add(question.id);
+          questions.push({ id: question.id, paperId: pack.id, paper: pack.title, topic: question.topic, type: question.type, text: question.text,
+            marks: question.marks, options: question.options });
+        }
+      }
+      sources.push({ id: pack.id, title: pack.title, questions: pack.questions.length });
     }
     const topics = [...questions.reduce((map, question) => map.set(question.topic, (map.get(question.topic) ?? 0) + 1), new Map<string, number>())]
       .map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name));

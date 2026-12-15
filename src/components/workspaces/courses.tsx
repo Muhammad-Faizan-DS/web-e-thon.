@@ -9,6 +9,7 @@ import { RequestError, request, useAction, useResource } from "./client";
 import { CoursePractice } from "./course-practice";
 import { AiExaminer } from "./ai-examiner";
 import { MockExam } from "./mock-exam";
+import { PracticePacks } from "./practice-packs";
 import { courseInput } from "@/lib/contracts/courses";
 import { MyGrades } from "./gradebook";
 import { MyOutcomes } from "./clo-report";
@@ -265,7 +266,8 @@ export function ExaminerCourse({ courseId }: { courseId: string }) {
           <p className="muted">A paper can be released once its results are published. Answers and marking criteria are only included when you tick them.</p>
           {data.exams.length === 0 ? <p className="empty">No exams use the code {data.course.code} yet. Set it as the course on an exam to list it here.</p>
             : <ul className="course-exams">{data.exams.map((exam) => <PaperRow key={exam.id + (exam.paper?.releasedAt ?? "")} courseId={courseId} exam={exam} reload={page.reload} />)}</ul>}
-        </section></div>)}</>;
+        </section>
+        <PracticePacks courseId={courseId} code={data.course.code} /></div>)}</>;
 }
 
 function PaperRow({ courseId, exam, reload }: { courseId: string; exam: ExaminerExam; reload: () => Promise<void> }) {
@@ -319,7 +321,7 @@ type CandidateCourseRow = { id: string; code: string; title: string; term: strin
 
 export function CandidateCourses() {
   const list = useResource<CandidateCourseRow[]>("/api/candidate/courses");
-  return <><Heading title="My courses" note="Syllabus, learning outcomes, weekly plan and past papers for the courses you sit exams in." />
+  return <><Heading title="My courses" note="Slides and readings, practice packs, practice exams and past papers for the courses you sit exams in." />
     <Feedback error={list.error} pending={list.pending} />
     {list.data?.length === 0 && <section className="panel"><p className="empty">No course pages yet. They appear here when your examiner publishes one for a course you have an exam in.</p></section>}
     {list.data && list.data.length > 0 && <div className="course-grid">{list.data.map((course) => <Link key={course.id} className="panel course-card" href={`/candidate/courses/${course.id}`}>
@@ -332,16 +334,39 @@ type CandidateCourseData = {
   course: CourseFields & { id: string; teacher: string };
   exams: Array<{ id: string; title: string; examType: string; startsAt: string; endsAt: string; resultsPublished: boolean }>;
   papers: Array<{ id: string; title: string; examType: string | null; date: string | null; totalMarks: number | null; includeAnswers: boolean; includeRubrics: boolean; hasCriteria: boolean; note: string; releasedAt: string; sat: boolean }>;
+  packs?: Array<{ id: string; title: string; note: string; questions: number }>;
 };
+
+/** Study hub: the teacher's practice packs and practice exams, ahead of the graded material. */
+function StudyPractice({ packs, exams, onPractise }: { packs: NonNullable<CandidateCourseData["packs"]>; exams: CandidateCourseData["exams"];
+  onPractise: (packId: string) => void }) {
+  if (!packs.length && !exams.length) return null;
+  return <section className="panel" aria-labelledby="study-heading"><h2 id="study-heading">Practise</h2>
+    <p className="muted">Nothing here counts towards your marks.</p>
+    {packs.length > 0 && <ul className="course-papers">{packs.map((pack) => <li key={pack.id}>
+      <strong>{pack.title}</strong>
+      <span className="muted">Practice pack · {pack.questions} question{pack.questions === 1 ? "" : "s"}</span>
+      {pack.note && <p className="muted">{pack.note}</p>}
+      <button className="ghost course-practise" onClick={() => onPractise(pack.id)}>Practise this pack</button></li>)}</ul>}
+    {exams.length > 0 && <ul className="course-papers">{exams.map((exam) => <li key={exam.id}>
+      <Link href={`/candidate/exams/${exam.id}`}><strong>{exam.title}</strong></Link>
+      <span className="muted">Practice exam · opens {formatDate(exam.startsAt)} · closes {formatDate(exam.endsAt)}</span></li>)}</ul>}
+  </section>;
+}
 
 export function CandidateCourse({ courseId }: { courseId?: string }) {
   const page = useResource<CandidateCourseData>(courseId ? `/api/candidate/courses/${courseId}` : null);
   const [practicePaper, setPracticePaper] = useState<string>();
   const data = page.data;
+  function practise(sourceId: string) {
+    setPracticePaper(sourceId);
+    document.getElementById("practice")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
   return <><Crumbs root={["My courses", "/candidate/courses"]} items={[[data?.course.code ?? "Course"]]} />
     <Heading title={data ? `${data.course.code} · ${data.course.title}` : "Course"} note={data ? [data.course.teacher, data.course.term].filter(Boolean).join(" · ") : undefined} />
     <Feedback error={page.error} pending={page.pending} />
     {data && <div className="stack">
+      <StudyPractice packs={data.packs ?? []} exams={data.exams.filter((exam) => exam.examType === "practice")} onPractise={practise} />
       <section className="panel" aria-labelledby="past-heading"><h2 id="past-heading">Past papers</h2>
         {data.papers.length === 0 ? <p className="empty">No past papers released yet.</p> : <ul className="course-papers">{data.papers.map((paper) => <li key={paper.id}>
           <Link href={`/candidate/papers/${paper.id}`}><strong>{paper.title}</strong></Link>
@@ -349,10 +374,7 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
           <span className="course-tags">{paper.includeAnswers ? <span className="pill">Answers</span> : <span className="pill">Questions only</span>}
             {paper.hasCriteria && <span className="pill">Marking criteria</span>}{paper.sat && <span className="pill">You sat this</span>}</span>
           {paper.note && <p className="muted">{paper.note}</p>}
-          {paper.includeAnswers && <button className="ghost course-practise" onClick={() => {
-            setPracticePaper(paper.id);
-            document.getElementById("practice")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-          }}>Practise this paper</button>}</li>)}</ul>}
+          {paper.includeAnswers && <button className="ghost course-practise" onClick={() => practise(paper.id)}>Practise this paper</button>}</li>)}</ul>}
       </section>
       {courseId && <CoursePractice courseId={courseId} paperId={practicePaper} />}
       {courseId && <AiExaminer courseId={courseId} />}
@@ -361,7 +383,8 @@ export function CandidateCourse({ courseId }: { courseId?: string }) {
       {courseId && data.course.outcomes.length > 0 && <MyOutcomes courseId={courseId} />}
       <Syllabus course={data.course} trackId={data.course.id} />
       <section className="panel" aria-labelledby="my-exams-heading"><h2 id="my-exams-heading">Your exams in this course</h2>
-        {data.exams.length === 0 ? <p className="empty">No exams yet.</p> : <ul className="course-papers">{data.exams.map((exam) => <li key={exam.id}>
+        {data.exams.every((exam) => exam.examType === "practice") ? <p className="empty">No graded exams yet.</p>
+          : <ul className="course-papers">{data.exams.filter((exam) => exam.examType !== "practice").map((exam) => <li key={exam.id}>
           <Link href={`/candidate/exams/${exam.id}`}><strong>{exam.title}</strong></Link>
           <span className="muted">{exam.examType} · {formatDate(exam.startsAt)}{exam.resultsPublished ? " · results published" : ""}</span></li>)}</ul>}
       </section>
