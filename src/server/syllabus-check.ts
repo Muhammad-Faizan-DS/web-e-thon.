@@ -30,6 +30,15 @@ export function stem(word: string) {
   return word;
 }
 
+/**
+ * Two words are forms of one word when one extends the other by a short ending and they share at least five letters
+ * (algebra / algebraic, logic / logical, equation / equations), not when one merely starts the other (cell / cellular).
+ */
+export function sameRoot(a: string, b: string) {
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 5 && long.startsWith(short) && long.length - short.length <= 3;
+}
+
 /** A text's key terms: stemmed content words, without instruction words or bare numbers. */
 export function keyTerms(text: string) {
   return new Set([...contentWords(text)].filter((word) => !INSTRUCTIONS.has(word) && !/^\d/.test(word) && word.length > 2).map((word) => stem(word.replace(/'s$/, ""))));
@@ -42,16 +51,21 @@ export type Verdict = "taught" | "partly" | "not_found";
 export function checkQuestion(question: { text: string; topic: string }, taught: TaughtPart[], topics: string[]) {
   const index = new Map<string, Set<string>>();
   for (const part of taught) for (const term of keyTerms(part.text)) index.set(term, (index.get(term) ?? new Set()).add(part.label));
+  const taughtTerms = [...index.keys()];
+  // The taught labels for a term: the same word, or another form of it (algebra / algebraic, logic / logical).
+  const labels = (term: string): string[] => index.has(term) ? [...index.get(term)!]
+    : taughtTerms.filter((taughtTerm) => sameRoot(term, taughtTerm)).flatMap((taughtTerm) => [...index.get(taughtTerm)!]);
   const terms = [...keyTerms(`${question.topic} ${question.text}`)];
-  const found = terms.filter((term) => index.has(term));
-  const missing = terms.filter((term) => !index.has(term));
+  const matched = new Map(terms.map((term) => [term, labels(term)]));
+  const found = terms.filter((term) => matched.get(term)!.length);
+  const missing = terms.filter((term) => !matched.get(term)!.length);
   const topicTerms = [...keyTerms(question.topic)];
   const topicTaught = topics.some((topic) => topic.trim().toLowerCase() === question.topic.trim().toLowerCase())
-    || (topicTerms.length > 0 && topicTerms.every((term) => index.has(term)));
+    || (topicTerms.length > 0 && topicTerms.every((term) => labels(term).length > 0));
   const share = terms.length ? found.length / terms.length : 1;
   const verdict: Verdict = share >= TAUGHT || topicTaught ? "taught" : share < NOT_FOUND ? "not_found" : "partly";
   const where = new Map<string, number>();
-  for (const term of found) for (const label of index.get(term)!) where.set(label, (where.get(label) ?? 0) + 1);
+  for (const term of found) for (const label of new Set(matched.get(term))) where.set(label, (where.get(label) ?? 0) + 1);
   return { verdict, topicTaught, found: found.length, terms: terms.length, missing: missing.slice(0, 12),
     foundIn: [...where].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([label]) => label) };
 }
