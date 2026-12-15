@@ -100,7 +100,7 @@ function ExamEntry({ exam, path, userId, available }: { exam: CandidateExam; pat
         <div><button className="primary" disabled={action.busy || (exam.cameraCheck && !cameraReady)}>Start exam</button></div>
       </form>}
       {!reenter && !canStart && <p className="muted">{exam.accessStatus === "blocked" ? "Contact an administrator about your blocked enrollment." : "There is no active exam entry for you right now."}</p>}
-    </section>{desktop && canStart && exam.cameraCheck && <CameraGate onReady={setCameraReady} />}</div>
+    </section>{desktop && canStart && exam.cameraCheck && <CameraGate examId={exam.id} onReady={setCameraReady} />}</div>
   </>;
 }
 

@@ -244,7 +244,7 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
   }}>
     <div className="exam-status" aria-live="polite"><Feedback error={error} note={notice} pending={!attempt && !error} />
       {started && remaining > 0 && remaining <= 300 && <p className="notice">{remaining <= 60 ? "Less than one minute remains." : "Less than five minutes remain."}</p>}
-      {started && remaining === 0 && <p className="notice" role="status">Time is up. SecureExam is finalizing your attempt.</p>}</div>
+      {started && remaining === 0 && <p className="notice" role="status">Time is up. Fairmark is finalizing your attempt.</p>}</div>
     {!started && attempt && <StartScreen attempt={attempt} heading={heading} remaining={remaining} allowPaste={allowPaste} countdown={countdown}
       busy={busy} error={error} back={back} onEnter={() => void enter()} />}
     {started && attempt && <>

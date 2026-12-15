@@ -310,7 +310,7 @@ export const questionLinks = pgTable("question_links", {
 /** Single-institution settings (PRD §24.2). One row, enforced by the boolean key. */
 export const orgSettings = pgTable("org_settings", {
   id: boolean("id").primaryKey().default(true),
-  name: text("name").notNull().default("SecureExam"),
+  name: text("name").notNull().default("Fairmark"),
   allowedDomains: text("allowed_domains").array().notNull().default(sql`'{}'::text[]`),
   allowExternalInvites: boolean("allow_external_invites").notNull().default(true),
   updatedAt: time("updated_at").notNull().defaultNow(),

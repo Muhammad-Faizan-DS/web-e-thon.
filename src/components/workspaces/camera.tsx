@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { FaceDetector } from "@mediapipe/tasks-vision";
-import { message } from "./client";
+import { message, request } from "./client";
 
 type CameraSignal = "camera_no_face" | "camera_multiple_faces" | "camera_out_of_frame" | "camera_return";
 type CameraSession = { stream: MediaStream; detector: FaceDetector };
@@ -90,7 +90,19 @@ async function checkFrames(video: HTMLVideoElement, detector: FaceDetector): Pro
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "camera_no_face";
 }
 
-export function CameraGate({ onReady }: { onReady: (ready: boolean) => void }) {
+function stillJpeg(video: HTMLVideoElement) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 240 });
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Camera still could not be captured.");
+  context.drawImage(video, 0, 0, 320, 240);
+  return canvas.toDataURL("image/jpeg", 0.5);
+}
+
+/**
+ * Looks at the camera, then posts one still to the server so startAttempt can trust a gate attestation
+ * (not a forged client `cameraReady` flag).
+ */
+export function CameraGate({ examId, onReady }: { examId: string; onReady: (ready: boolean) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState({ busy: false, text: "" });
   async function check() {
@@ -100,8 +112,13 @@ export function CameraGate({ onReady }: { onReady: (ready: boolean) => void }) {
     try {
       const active = await prepareVideo(video.current);
       const status = await checkFrames(video.current, active.detector);
-      onReady(!status);
-      setState({ busy: false, text: status ? gateAdvice[status] : "Camera check passed." });
+      if (status) {
+        setState({ busy: false, text: gateAdvice[status] });
+        return;
+      }
+      await request(`/api/exams/${examId}/camera-ready`, "POST", { frame: stillJpeg(video.current) });
+      onReady(true);
+      setState({ busy: false, text: "Camera check passed." });
     } catch (error) {
       setState({ busy: false, text: message(error) });
       stopCamera();
@@ -152,22 +169,34 @@ export async function monitorCamera(video: HTMLVideoElement, warning: (signal: C
       const signal = usable ? detect(video, active!.detector) : "camera_no_face";
       const now = performance.now();
       if (signal !== current) { current = signal; since = now; }
+      const capture = () => {
+        const frames: string[] = [];
+        const context = usable ? Object.assign(document.createElement("canvas"), { width: 320, height: 240 }).getContext("2d") : null;
+        if (!context) return frames;
+        for (let i = 0; i < 3 && !cancelled; i++) {
+          context.drawImage(video, 0, 0, 320, 240);
+          frames.push(context.canvas.toDataURL("image/jpeg", 0.5));
+        }
+        return frames;
+      };
       if (!signal) {
-        // Tell the server the face is back so the 10-minute absence clock stops.
-        if (absent) { absent = false; warning("camera_return", []); }
+        // Tell the server the face is back so the 10-minute absence clock stops (stills required — no bare flag).
+        if (absent) {
+          absent = false;
+          const frames = capture();
+          if (frames.length === 3) warning("camera_return", frames);
+        }
         else if (warned) cleared?.();
         warned = false;
         return;
       }
-      if (signal !== "camera_no_face" && absent) { absent = false; warning("camera_return", []); }
-      if (now - since < persistFor[signal as keyof typeof persistFor] || now - (lastSent.get(signal) ?? -Infinity) < 20_000) return;
-      const frames: string[] = [];
-      const context = usable ? Object.assign(document.createElement("canvas"), { width: 320, height: 240 }).getContext("2d") : null;
-      for (let i = 0; context && i < 3 && !cancelled; i++) {
-        context.drawImage(video, 0, 0, 320, 240);
-        frames.push(context.canvas.toDataURL("image/jpeg", 0.5));
-        if (i < 2) await new Promise((resolve) => setTimeout(resolve, 200));
+      if (signal !== "camera_no_face" && absent) {
+        absent = false;
+        const frames = capture();
+        if (frames.length === 3) warning("camera_return", frames);
       }
+      if (now - since < persistFor[signal as keyof typeof persistFor] || now - (lastSent.get(signal) ?? -Infinity) < 20_000) return;
+      const frames = capture();
       if (!cancelled) warning(signal, frames);
       if (signal === "camera_no_face") absent = true;
       warned = true;

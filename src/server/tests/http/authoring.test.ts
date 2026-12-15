@@ -283,6 +283,9 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
     expect(await patch({ endsAt: later })).toMatchObject({ status: 200, data: { endsAt: later } });
     const state = await request("/api/attempts/" + started.data.id, { cookie: candidate });
     expect(new Date(state.data.deadlineAt).getTime()).toBe(new Date(later).getTime());
+    // After results are published, extending the window is refused (fairness: no silent reopen).
+    await db.query("update exams set ends_at = now() - interval '1 minute', results_published = true where id = $1", [examId]);
+    expectCode(await patch({ endsAt: new Date(Date.now() + 900_000).toISOString() }), 409, "RESULTS_PUBLISHED");
 
     const log = (await request("/api/audit", { cookie: examiner })).data as Array<{ action: string; entityId: string }>;
     expect(log.filter(({ entityId }) => entityId === examId).map(({ action }) => action)).toEqual(expect.arrayContaining(["exam_published", "exam_unpublished"]));

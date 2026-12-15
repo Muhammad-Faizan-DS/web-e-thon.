@@ -40,6 +40,9 @@ export function updateExam(examinerId: string, examId: string, input: Partial<Ex
     const current = await ownedExam(tx, examinerId, examId);
     const { startsAt, endsAt, ...fields } = input;
     if (current.frozenAt) {
+      if (current.resultsPublished) {
+        fail(409, "RESULTS_PUBLISHED", "The exam window cannot be extended after results are published.");
+      }
       if (!endsAt || new Date(endsAt) <= current.endsAt || Object.keys(input).length !== 1) {
         fail(409, "EXAM_FROZEN", "Only the exam window can be extended after a candidate starts.");
       }

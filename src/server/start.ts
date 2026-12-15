@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { activationKeys, attempts, attemptQuestions, auditLog, enrollments, exams, reattemptRequests } from "../../db/schema";
 import { type beginInput, type ExamSettings, type startInput } from "@/lib/contracts/core";
+import { CAMERA_GATE_TTL_MS, type cameraGateInput } from "@/lib/contracts/operations";
 import { type z } from "zod";
 import { audit } from "./admin";
 import { type Actor } from "./auth";
@@ -9,6 +10,7 @@ import { fail } from "./errors";
 import { examPool, paperSections } from "./exam-lookup";
 import { checkPaper, drawPaper, hashKey, keyMatches, newSessionId, paperSeed, reattemptIssues } from "./paper";
 import { reattemptKey, recentAttemptCondition } from "./requests";
+import { assertJpegFrame, expiredBy } from "./integrity";
 
 /** Attempt settings may carry start-gate fields until the rules screen is acknowledged (no migration). */
 export type AttemptSettings = ExamSettings & { awaitingRules?: boolean; activationKeyId?: string };
@@ -34,12 +36,19 @@ export const awaitingRulesSql = sql`coalesce((${attempts.settings}->>'awaitingRu
 
 export async function candidateExams(candidateId: string) {
   const now = new Date();
-  const rows = await database().select({
+  const db = database();
+  // Close this candidate's expired sittings before listing so "Resume" never appears for a dead clock.
+  await db.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt }).where(and(
+    eq(attempts.candidateId, candidateId), eq(attempts.status, "in_progress"), eq(attempts.isSandbox, false),
+    sql`not (${awaitingRulesSql})`, expiredBy(now),
+  ));
+  const rows = await db.select({
     id: exams.id, title: exams.title, examType: exams.examType, instructions: exams.instructions, startsAt: exams.startsAt, endsAt: exams.endsAt,
     durationMin: exams.durationMin, timeMultiplier: enrollments.timeMultiplier, accessStatus: enrollments.status,
     allowPaste: enrollments.allowPaste, cameraCheck: exams.settings,
     cameraException: enrollments.cameraException,
-    attemptId: attempts.id, attemptStatus: attempts.status, cooldownUntil: enrollments.cooldownUntil,
+    attemptId: attempts.id, attemptStatus: attempts.status, attemptDeadline: attempts.deadlineAt, awaitingRules: attempts.settings,
+    cooldownUntil: enrollments.cooldownUntil,
     requestStatus: reattemptRequests.status, requestReason: reattemptRequests.adminReason,
     replacementId: activationKeys.id, replacementHash: activationKeys.keyHash,
   }).from(enrollments).innerJoin(exams, eq(exams.id, enrollments.examId))
@@ -48,25 +57,64 @@ export async function candidateExams(candidateId: string) {
     .leftJoin(activationKeys, and(eq(activationKeys.enrollmentId, enrollments.id), eq(activationKeys.status, "active")))
     .where(and(eq(enrollments.candidateId, candidateId), eq(exams.status, "published"))).orderBy(asc(exams.startsAt));
   const buckets = { available: [] as unknown[], upcoming: [] as unknown[], completed: [] as unknown[] };
-  for (const { cameraCheck, cameraException, replacementId, replacementHash, ...row } of rows) {
-    const replacementReady = Boolean(row.cooldownUntil && row.cooldownUntil <= now && row.attemptStatus === "voided" &&
+  for (const { cameraCheck, cameraException, replacementId, replacementHash, attemptDeadline, awaitingRules, ...row } of rows) {
+    const rulesOpen = Boolean(row.attemptStatus === "in_progress" && (awaitingRules as AttemptSettings | null)?.awaitingRules);
+    // Past the deadline (rules already ack'd): treat as finished so the dashboard never offers Resume.
+    const timedOut = Boolean(row.attemptStatus === "in_progress" && attemptDeadline && attemptDeadline <= now && !rulesOpen);
+    const attemptStatus = timedOut ? "auto_submitted" : row.attemptStatus;
+    const replacementReady = Boolean(row.cooldownUntil && row.cooldownUntil <= now && attemptStatus === "voided" &&
       (row.accessStatus === "cooldown" || row.accessStatus === "active"));
     const replacement = replacementReady && replacementId ? reattemptKey(replacementId) : null;
     const bucket = row.startsAt > now ? "upcoming" :
-      row.endsAt <= now || (row.attemptStatus && row.attemptStatus !== "in_progress" && row.attemptStatus !== "voided") ? "completed" : "available";
+      row.endsAt <= now || (attemptStatus && attemptStatus !== "in_progress" && attemptStatus !== "voided") ? "completed" : "available";
     buckets[bucket].push({
       ...row,
+      attemptStatus,
       accessStatus: replacementReady ? "active" : row.accessStatus,
       reattemptKey: replacement && replacementHash && hashKey(replacement) === replacementHash ? replacement : null,
       cameraCheck: cameraCheck.cameraCheck && !cameraException,
       integrityMode: cameraCheck.integrityMode,
       keyRequired: row.examType !== "practice",
+      awaitingRules: rulesOpen,
       availableSeconds: bucket === "available" ? Math.max(0, Math.floor(
         (deadline(now, row.endsAt, row.durationMin, row.timeMultiplier).getTime() - now.getTime()) / 1_000,
       )) : 0,
     });
   }
   return buckets;
+}
+
+/** True when a recent server-side camera gate attestation exists for this enrollment (never trust client `cameraReady`). */
+export async function hasCameraGate(tx: Tx, actorId: string, enrollmentId: string, now = new Date()) {
+  const [row] = await tx.select({ id: auditLog.id }).from(auditLog).where(and(
+    eq(auditLog.actorId, actorId), eq(auditLog.action, "camera_gate_passed"), eq(auditLog.entity, "enrollment"),
+    eq(auditLog.entityId, enrollmentId), gte(auditLog.at, new Date(now.getTime() - CAMERA_GATE_TTL_MS)),
+  )).orderBy(desc(auditLog.at)).limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Records that the candidate completed the camera check with a still JPEG. The client boolean is ignored at start;
+ * only this attestation (within CAMERA_GATE_TTL_MS) unlocks camera-checked exams.
+ */
+export async function attestCameraReady(actor: Actor, examId: string, input: z.infer<typeof cameraGateInput>) {
+  if (actor.role !== "candidate") fail(403, "FORBIDDEN", "Only a candidate can complete the camera check.");
+  assertJpegFrame(input.frame);
+  return database().transaction(async (tx) => {
+    const [exam] = await tx.select({ id: exams.id, settings: exams.settings }).from(exams).where(eq(exams.id, examId));
+    if (!exam) fail(404, "EXAM_NOT_FOUND", "Exam not found.");
+    if (!exam.settings.cameraCheck) fail(409, "CAMERA_CHECK_OFF", "This exam does not require a camera check.");
+    const [enrollment] = await tx.select().from(enrollments)
+      .where(and(eq(enrollments.examId, examId), eq(enrollments.candidateId, actor.id))).for("update");
+    if (!enrollment) fail(403, "FORBIDDEN", "This exam is unavailable.");
+    if (enrollment.cameraException) {
+      return { ready: true, excused: true as const };
+    }
+    await audit(tx, actor.id, "camera_gate_passed", "enrollment", enrollment.id, {
+      after: { at: new Date().toISOString() },
+    });
+    return { ready: true, excused: false as const };
+  });
 }
 
 /**
@@ -103,7 +151,9 @@ export async function startAttempt(actor: Actor, examId: string, input: z.infer<
       if (previous && (previous.status !== "voided" || !enrollment.cooldownUntil)) {
         fail(409, "ATTEMPT_EXISTS", "Open your existing attempt from the candidate dashboard.");
       }
-      if (settings.cameraCheck && !enrollment.cameraException && !input.cameraReady) fail(409, "CAMERA_CHECK_REQUIRED", "Complete the camera check before starting.");
+      if (settings.cameraCheck && !enrollment.cameraException && !(await hasCameraGate(tx, actor.id, enrollment.id, now))) {
+        fail(409, "CAMERA_CHECK_REQUIRED", "Complete the camera check before starting.");
+      }
       if (cooldownDone) await tx.update(enrollments).set({ status: "active" }).where(eq(enrollments.id, enrollment.id));
       // Practice exams open without a key (PRD §24.3 preset); every other exam needs the candidate's own key.
       if (exam.examType !== "practice") {

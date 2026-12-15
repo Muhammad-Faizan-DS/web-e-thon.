@@ -59,6 +59,12 @@ export const announcementInput = z.object({ message: z.string().trim().min(1).ma
 export const timeCreditInput = z.object({ seconds: z.number().int().positive() }).strict();
 export const liveLimitInput = z.object({ openLimit: z.number().int().min(1).max(2_147_483_647).nullable(), all: z.boolean().default(false) }).strict();
 export const cameraExceptionInput = z.object({ enrollmentId: id, enabled: z.boolean(), reason }).strict();
+/** Pre-start camera gate: one still JPEG proving the device check ran on the server (not a client boolean). */
+export const cameraGateInput = z.object({
+  frame: z.string().max(70_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/),
+}).strict();
+/** How long a successful camera gate attestation remains valid for startAttempt. */
+export const CAMERA_GATE_TTL_MS = 15 * 60_000;
 export const incidentReview = z.discriminatedUnion("status", [
   z.object({ status: z.literal("cleared"), note: reason }).strict(),
   z.object({ status: z.literal("confirmed"), note: reason, outcome: z.enum(["warning_only", "zero_question", "escalate_void"]), qid: id.optional() }).strict(),

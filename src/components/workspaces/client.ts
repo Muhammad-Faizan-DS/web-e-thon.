@@ -17,7 +17,7 @@ export async function request<T>(path: string, method = "GET", data?: unknown, h
   });
   let result: ApiResponse<T>;
   try { result = await response.json() as ApiResponse<T>; }
-  catch { throw new RequestError("BAD_RESPONSE", "SecureExam returned an unexpected response. Try again.", response.status); }
+  catch { throw new RequestError("BAD_RESPONSE", "Fairmark returned an unexpected response. Try again.", response.status); }
   if ("error" in result) throw new RequestError(result.error.code, result.error.message, response.status);
   if (!response.ok) throw new RequestError("REQUEST_FAILED", "The request failed.", response.status);
   return result;

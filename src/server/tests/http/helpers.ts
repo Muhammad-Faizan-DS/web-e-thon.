@@ -54,6 +54,16 @@ export async function beginRules(cookie: string, attemptId: string) {
   return began;
 }
 
+/** Minimal valid JPEG data URL used by camera gate / integrity frame tests. */
+export const testJpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x00, 0xff, 0xd9]).toString("base64");
+
+/** Server-side camera gate attestation so startAttempt does not trust a client `cameraReady` flag. */
+export async function passCameraGate(cookie: string, examPath: string) {
+  const gated = await request(examPath + "/camera-ready", { cookie, method: "POST", data: { frame: testJpeg } });
+  expect(gated.status, JSON.stringify(gated)).toBe(200);
+  return gated;
+}
+
 /** A draft exam owned by `examiner`, open from 30 s ago for 10 minutes, with its first section's URLs. */
 export async function createDraft(examiner: string, fields: object) {
   const now = Date.now();

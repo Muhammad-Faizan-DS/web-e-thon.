@@ -170,7 +170,12 @@ export async function gradeAnswerIn(tx: Tx, actorId: string, attemptId: string, 
   const marks = marksFor(attempt, paper);
   const scoreCents = marks.some((value) => value === null) ? null : marks.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   if (scoreCents !== null) await tx.update(attempts).set({ scoreCents, status: "graded" }).where(eq(attempts.id, attempt.id));
-  if (input.reason) await tx.insert(gradeNotices).values({ attemptId, questionId: qid });
+  if (input.reason) {
+    await tx.insert(gradeNotices).values({ attemptId, questionId: qid });
+    await notify(tx, [attempt.candidateId], {
+      kind: "results", title: `Mark updated · ${exam.title}`, body: input.reason, link: "/candidate/results",
+    });
+  }
   await audit(tx, actorId, input.reason ? "answer_regraded" : "answer_graded", "attempt", attemptId,
     { reason: input.reason, before, after: { questionId: qid, ...updated } });
   return { qid, marks: input.marks, score: scoreCents === null ? null : scoreCents / 100 };
