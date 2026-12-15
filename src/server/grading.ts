@@ -7,6 +7,7 @@ import { fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { notify } from "./notifications";
+import { holdRulesAwaitingExpirySql } from "./start";
 
 export type Attempt = typeof attempts.$inferSelect;
 type GradeDb = Tx | ReturnType<typeof database>;
@@ -107,7 +108,7 @@ export async function gradingQueue(examinerId: string, examId: string) {
     const exam = await ownedExam(tx, examinerId, examId);
     await tx.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
       .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"),
-        sql`not (coalesce((${attempts.settings}->>'awaitingRules')::boolean, false))`, expiredBy(new Date())));
+        sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(new Date())));
     const rows = await examSubmissions(tx, exam.id);
     const papers = groupPapers(await paperRows(tx, rows.map(({ attempt }) => attempt.id)));
     // Blocked pastes and large inserts without a paste sit beside each written answer's edit timeline.
@@ -189,7 +190,7 @@ export async function publishResults(actorId: string, examId: string) {
     if (exam.status !== "published" || now < exam.endsAt) fail(409, "EXAM_WINDOW_OPEN", "Publish results after the exam window closes.");
     await tx.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
       .where(and(eq(attempts.examId, examId), eq(attempts.status, "in_progress"),
-        sql`not (coalesce((${attempts.settings}->>'awaitingRules')::boolean, false))`, expiredBy(now)));
+        sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(now)));
     const rows = await examSubmissions(tx, examId);
     const papers = groupPapers(await paperRows(tx, rows.map(({ attempt }) => attempt.id)));
     const { ungraded, unreviewed, inProgress, pendingRequests } = await publicationObstacles(tx, examId, papers.values());

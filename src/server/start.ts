@@ -31,8 +31,17 @@ export function rulesPending(settings: ExamSettings) {
   return Boolean((settings as AttemptSettings).awaitingRules);
 }
 
-/** SQL fragment: in-progress attempts that are still on the rules screen (excluded from deadline sweeps). */
+/** SQL fragment: attempt settings still mark the rules screen as open. */
 export const awaitingRulesSql = sql`coalesce((${attempts.settings}->>'awaitingRules')::boolean, false)`;
+
+/**
+ * Hold deadline sweeps only for practice sittings still on the rules screen.
+ * Real exams use the exam window end as the placeholder deadline, so leaving the rules tab
+ * must not block publish forever once that window ends.
+ */
+export const holdRulesAwaitingExpirySql = sql`(${awaitingRulesSql}) and exists (
+  select 1 from exams where exams.id = ${attempts.examId} and exams.exam_type = 'practice'
+)`;
 
 export async function candidateExams(candidateId: string) {
   const now = new Date();
@@ -40,7 +49,7 @@ export async function candidateExams(candidateId: string) {
   // Close this candidate's expired sittings before listing so "Resume" never appears for a dead clock.
   await db.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt }).where(and(
     eq(attempts.candidateId, candidateId), eq(attempts.status, "in_progress"), eq(attempts.isSandbox, false),
-    sql`not (${awaitingRulesSql})`, expiredBy(now),
+    sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(now),
   ));
   const rows = await db.select({
     id: exams.id, title: exams.title, examType: exams.examType, instructions: exams.instructions, startsAt: exams.startsAt, endsAt: exams.endsAt,
@@ -59,8 +68,9 @@ export async function candidateExams(candidateId: string) {
   const buckets = { available: [] as unknown[], upcoming: [] as unknown[], completed: [] as unknown[] };
   for (const { cameraCheck, cameraException, replacementId, replacementHash, attemptDeadline, awaitingRules, ...row } of rows) {
     const rulesOpen = Boolean(row.attemptStatus === "in_progress" && (awaitingRules as AttemptSettings | null)?.awaitingRules);
-    // Past the deadline (rules already ack'd): treat as finished so the dashboard never offers Resume.
-    const timedOut = Boolean(row.attemptStatus === "in_progress" && attemptDeadline && attemptDeadline <= now && !rulesOpen);
+    // Past the deadline: finished, unless this is a practice sitting still on the rules screen (placeholder clock held).
+    const holdRules = rulesOpen && row.examType === "practice";
+    const timedOut = Boolean(row.attemptStatus === "in_progress" && attemptDeadline && attemptDeadline <= now && !holdRules);
     const attemptStatus = timedOut ? "auto_submitted" : row.attemptStatus;
     const replacementReady = Boolean(row.cooldownUntil && row.cooldownUntil <= now && attemptStatus === "voided" &&
       (row.accessStatus === "cooldown" || row.accessStatus === "active"));

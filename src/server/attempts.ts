@@ -11,10 +11,18 @@ import { newSessionId } from "./paper";
 import { explain, expiredBy, normalSaveGrace, recordGap, recordSignal, reviewCounts, saveGrace, settleDeparture, writeSignal } from "./integrity";
 import type { eventInput } from "@/lib/contracts/operations";
 import { issueReceipt } from "./receipts";
-import { awaitingRulesSql, deadline, rulesPending } from "./start";
+import { holdRulesAwaitingExpirySql, deadline, rulesPending } from "./start";
 
 type Attempt = typeof attempts.$inferSelect;
 type Action<T> = (tx: Tx, attempt: Attempt, now: Date) => Promise<T>;
+
+/** True when the server clock says this sitting should close (practice + rules screen still held). */
+async function pastCloseDeadline(tx: Tx, attempt: Attempt, now: Date) {
+  if (now.getTime() < attempt.deadlineAt.getTime() + saveGrace(attempt)) return false;
+  if (!rulesPending(attempt.settings)) return true;
+  const [exam] = await tx.select({ examType: exams.examType }).from(exams).where(eq(exams.id, attempt.examId));
+  return exam?.examType !== "practice";
+}
 
 async function withAttempt<T>(actor: Actor, attemptId: string, action: Action<T>) {
   const result = await database().transaction(async (tx) => {
@@ -24,9 +32,8 @@ async function withAttempt<T>(actor: Actor, attemptId: string, action: Action<T>
     if (!stored) fail(403, "FORBIDDEN", "This attempt is unavailable.");
     const now = new Date();
     let attempt = await settleDeparture(tx, stored, now);
-    // Rules screen: the placeholder deadline must not auto-submit before the candidate acknowledges rules.
-    if (attempt.status === "in_progress" && !rulesPending(attempt.settings)
-      && now.getTime() >= attempt.deadlineAt.getTime() + saveGrace(attempt)) {
+    // Real exams use window-end as the rules placeholder; practice sittings on rules are held until begin.
+    if (attempt.status === "in_progress" && await pastCloseDeadline(tx, attempt, now)) {
       const [closed] = await tx.update(attempts).set({ status: "auto_submitted", submittedAt: attempt.deadlineAt })
         .where(eq(attempts.id, attempt.id)).returning();
       attempt = closed;
@@ -272,7 +279,7 @@ export function submitAttempt(actor: Actor, attemptId: string, sessionId: string
 
 export async function sweepExpired() {
   const updated = await database().update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
-    .where(and(eq(attempts.status, "in_progress"), sql`not (${awaitingRulesSql})`, expiredBy(new Date())))
+    .where(and(eq(attempts.status, "in_progress"), sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(new Date())))
     .returning({ id: attempts.id });
   for (const { id } of updated) await issueReceipt(database(), id);
   return { finalized: updated.length };

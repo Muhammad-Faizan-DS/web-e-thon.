@@ -396,4 +396,40 @@ describe("Taking an exam: ownership, keys, saving, the heartbeat, deadlines and 
     });
     expect(again).toMatchObject({ status: 200, data: { awaitingRules: false, sessionId: began.data.sessionId } });
   }, 60_000);
+
+  it("closes an awaiting-rules real exam when the window ends so publish is not blocked forever", async ({ onTestFailed }) => {
+    onTestFailed(() => { console.error(serverLogs()); });
+    const examiner = await login("examiner");
+    const candidate = await login("candidate2");
+    const draft = await createDraft(examiner, {
+      title: "Rules abandoned blocks publish", durationMin: 10, totalMarks: 1,
+      settings: { integrityMode: "standard", sequentialReveal: false },
+    });
+    expect((await request(draft.questions, { cookie: examiner, method: "POST", data: {
+      type: "single", text: "1 + 1", topic: "Arithmetic", difficulty: 1, marks: 1,
+      options: [{ id: "a", text: "2", isCorrect: true }, { id: "b", text: "3", isCorrect: false }],
+    } })).status).toBe(201);
+    const fixture = await activate(examiner, draft);
+    const opened = await fixture.open(candidate);
+    expect(opened).toMatchObject({ status: 201, data: { awaitingRules: true } });
+    const attemptId = opened.data.id as string;
+
+    // Candidate left on the rules screen; placeholder deadline is the exam window end.
+    await db.query(
+      "update attempts set deadline_at = now() - interval '2 minutes' where id = $1",
+      [attemptId],
+    );
+    await db.query("update exams set ends_at = now() - interval '1 second' where id = $1", [fixture.examId]);
+
+    const swept = await request("/api/cron/finalize", { headers: { authorization: `Bearer ${cronSecret}` } });
+    expect(swept).toMatchObject({ status: 200, data: { finalized: expect.any(Number) } });
+    const closed = await db.query<{ status: string; awaiting: boolean }>(
+      `select status, coalesce((settings->>'awaitingRules')::boolean, false) as awaiting from attempts where id = $1`,
+      [attemptId],
+    );
+    expect(closed.rows[0]).toMatchObject({ status: "auto_submitted", awaiting: true });
+
+    const publish = await request(fixture.exam + "/results/publish", { cookie: examiner, method: "POST" });
+    expect(publish, JSON.stringify(publish)).toMatchObject({ status: 200, data: { published: true } });
+  }, 60_000);
 });

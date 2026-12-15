@@ -12,7 +12,7 @@ import { fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { enrolledCandidateIds, notify } from "./notifications";
-import { awaitingRulesSql, deadline, rulesPending } from "./start";
+import { holdRulesAwaitingExpirySql, deadline, rulesPending } from "./start";
 import { askableAnswers, incidentInquiries } from "./viva";
 
 export async function monitor(actor: Actor, examId: string) {
@@ -22,7 +22,7 @@ export async function monitor(actor: Actor, examId: string) {
     .from(exams).where(and(eq(exams.id, examId), actor.role === "examiner" ? eq(exams.examinerId, actor.id) : undefined));
   if (!exam) fail(403, "FORBIDDEN", "This exam is unavailable.");
   await db.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
-    .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), sql`not (${awaitingRulesSql})`, expiredBy(new Date())));
+    .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), sql`not (${holdRulesAwaitingExpirySql})`, expiredBy(new Date())));
   const relevant = and(eq(attempts.examId, examId), eq(attempts.isSandbox, false));
   const [roster, live, flags, logs, alerts, news, reads] = await Promise.all([
     db.select({ enrollmentId: enrollments.id, candidateId: users.id, name: users.name, email: users.email, isExternal: users.isExternal,
