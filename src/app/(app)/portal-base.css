@@ -708,3 +708,4 @@
 :where(.portal-root) .handwritten-photo{width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
 :where(.portal-root) .handwritten textarea{width:100%;font-family:var(--font-mono,ui-monospace,monospace)}
 @media (max-width:720px){:where(.portal-root) .handwritten-grid{grid-template-columns:1fr}}
+:where(.portal-root) .verification-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
