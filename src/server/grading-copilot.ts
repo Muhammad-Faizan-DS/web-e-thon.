@@ -265,7 +265,7 @@ export function setAiGrading(examinerId: string, examId: string, enabled: boolea
 }
 
 /** Loads the answer to mark and checks every rule before anything is sent anywhere. */
-async function markingContext(tx: Tx, examinerId: string, examId: string, attemptId: string, qid: string) {
+export async function markingContext(tx: Tx, examinerId: string, examId: string, attemptId: string, qid: string, override?: string) {
   const exam = await ownedExam(tx, examinerId, examId);
   const [attempt] = await tx.select({ examId: attempts.examId, isSandbox: attempts.isSandbox, status: attempts.status, candidate: users.name })
     .from(attempts).innerJoin(users, eq(users.id, attempts.candidateId)).where(eq(attempts.id, attemptId));
@@ -275,7 +275,7 @@ async function markingContext(tx: Tx, examinerId: string, examId: string, attemp
     .from(attemptQuestions).leftJoin(answers, and(eq(answers.attemptId, attemptQuestions.attemptId), eq(answers.questionId, attemptQuestions.questionId)))
     .where(and(eq(attemptQuestions.attemptId, attemptId), eq(attemptQuestions.questionId, qid)));
   if (!question || question.type !== "written") fail(400, "INVALID_QUESTION", "Choose a written question from this attempt.");
-  const answer = typeof question.response === "string" ? question.response : "";
+  const answer = override ?? (typeof question.response === "string" ? question.response : "");
   if (!answer.trim()) fail(409, "NOTHING_TO_MARK", "This answer is empty, so there is nothing to suggest.");
   const rubric = (await currentRubrics(tx, exam.id, [qid])).get(qid);
   if (!rubric) fail(409, "RUBRIC_REQUIRED", "Add marking criteria for this question first.");
@@ -285,12 +285,15 @@ async function markingContext(tx: Tx, examinerId: string, examId: string, attemp
   return { exam, attempt, question: { ...question, answer }, rubric, enabled: Boolean(setting?.enabled) };
 }
 
+/** Marks a given text instead of the typed answer: the examiner's checked transcript of a handwritten sheet (live AI only). */
+export type MarkOverride = { answer: string; flag: string };
+
 /** Asks for a marking suggestion and stores it as a draft. Live AI when allowed, else the demo replay, else a clear refusal. */
-export function suggestMarks(examinerId: string, examId: string, attemptId: string, qid: string, fetcher: typeof fetch = fetch) {
+export function suggestMarks(examinerId: string, examId: string, attemptId: string, qid: string, fetcher: typeof fetch = fetch, override?: MarkOverride) {
   return guarded(async () => {
     const db = database();
     const context = await db.transaction(async (tx) => {
-      const found = await markingContext(tx, examinerId, examId, attemptId, qid);
+      const found = await markingContext(tx, examinerId, examId, attemptId, qid, override?.answer);
       const [used] = await tx.select({ total: count() }).from(auditLog).where(and(eq(auditLog.actorId, examinerId),
         eq(auditLog.action, "grade_suggested"), gte(auditLog.at, new Date(Date.now() - SUGGEST_WINDOW_MS))));
       if (used.total >= SUGGEST_LIMIT) fail(429, "COPILOT_LIMIT", `You can ask for ${SUGGEST_LIMIT} suggestions every 10 minutes. Try again shortly.`);
@@ -309,7 +312,7 @@ export function suggestMarks(examinerId: string, examId: string, attemptId: stri
       source = "live_ai";
       checked = checkReply(raw, rubric.criteria, question.answer, pseudo);
     } else {
-      const replay = demoReply(question.text, question.answer);
+      const replay = override ? null : demoReply(question.text, question.answer);
       if (!replay) {
         if (context.enabled) fail(503, "COPILOT_NO_KEY", "AI marking is on, but the server has no AI key. Ask the admin to set GROQ_API_KEY, or mark by hand.");
         fail(409, "COPILOT_OFF", "Turn on AI marking suggestions for this exam first. Only the demo answers can be replayed without it.");
@@ -318,6 +321,7 @@ export function suggestMarks(examinerId: string, examId: string, attemptId: stri
       checked = checkReply(replay, rubric.criteria, question.answer);
     }
     const injected = instructionLike(question.answer);
+    if (override) checked.flags.unshift(override.flag);
     if (injected) checked.flags.unshift(`The answer contains text addressed to the marker ("${injected}"). Check the marks yourself.`);
     return db.transaction(async (tx) => {
       const [row] = await tx.insert(gradeSuggestions).values({ attemptId, questionId: qid, rubricId: rubric.id, source, model,

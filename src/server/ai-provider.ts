@@ -34,7 +34,9 @@ async function availableModel(key: string, fetcher: typeof fetch, refused: strin
 
 type GroqError = { status: number; code?: string; message?: string };
 
-async function callGroq(key: string, model: string, system: string, user: string, fetcher: typeof fetch, options: ChatOptions) {
+type Content = string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+
+async function callGroq(key: string, model: string, system: string, user: Content, fetcher: typeof fetch, options: ChatOptions) {
   let response: Response;
   try {
     response = await fetcher(GROQ_URL, {
@@ -84,22 +86,47 @@ export async function chat(key: string, system: string, user: string, fetcher: t
       result = await callGroq(key, model, system, user, fetcher, options);
     }
   }
-  if (result.error) {
-    const error = result.error;
-    if (error.status === 429) fail(429, "GENERATOR_BUSY", "The free AI quota is busy. Wait a minute and try again.");
-    if (error.status === 401 || error.code === "invalid_api_key") {
-      fail(503, "GENERATOR_KEY_REFUSED", "The AI service refused this server's key. Ask the admin to check GROQ_API_KEY.");
-    }
-    if (error.status === 403) fail(503, "GENERATOR_BLOCKED", "The AI service blocked this request. Ask the admin to check the Groq account and its limits.");
-    if (modelGone(error)) fail(503, "GENERATOR_MODEL", "The AI model is not available. Ask the admin to check GROQ_MODEL.");
-    if (error.status === 413 || /too large|context|tokens per minute/i.test(error.message ?? "")) {
-      fail(413, "GENERATOR_TOO_LONG", options.tooLong ?? "That was too much text for the free AI quota. Ask for fewer questions or upload a shorter part.");
-    }
-    fail(502, "GENERATOR_FAILED", "The AI service could not answer. Try again in a moment.");
-  }
-  const body = await result.response!.json().catch(() => null) as { choices?: Array<{ message?: { content?: string } }> } | null;
+  if (result.error) raise(result.error, options);
   options.onModel?.(model);
+  return parseReply(result.response!);
+}
+
+/** The examiner-facing message for a Groq error. */
+function raise(error: GroqError, options: ChatOptions): never {
+  if (error.status === 429) fail(429, "GENERATOR_BUSY", "The free AI quota is busy. Wait a minute and try again.");
+  if (error.status === 401 || error.code === "invalid_api_key") {
+    fail(503, "GENERATOR_KEY_REFUSED", "The AI service refused this server's key. Ask the admin to check GROQ_API_KEY.");
+  }
+  if (error.status === 403) fail(503, "GENERATOR_BLOCKED", "The AI service blocked this request. Ask the admin to check the Groq account and its limits.");
+  if (modelGone(error)) fail(503, "GENERATOR_MODEL", "The AI model is not available. Ask the admin to check GROQ_MODEL.");
+  if (error.status === 413 || /too large|context|tokens per minute/i.test(error.message ?? "")) {
+    fail(413, "GENERATOR_TOO_LONG", options.tooLong ?? "That was too much text for the free AI quota. Ask for fewer questions or upload a shorter part.");
+  }
+  fail(502, "GENERATOR_FAILED", "The AI service could not answer. Try again in a moment.");
+}
+
+async function parseReply(response: Response): Promise<unknown> {
+  const body = await response.json().catch(() => null) as { choices?: Array<{ message?: { content?: string } }> } | null;
   try { return JSON.parse(body?.choices?.[0]?.message?.content ?? ""); } catch {
     return fail(502, "GENERATOR_FAILED", "The AI reply was not in the expected format. Try again.");
   }
+}
+
+/** Groq's free models that read images, best first. GROQ_VISION_MODEL picks another. */
+export const VISION_MODELS = ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"];
+
+/** One request with a picture (a photo of a handwritten answer); returns the parsed JSON reply. */
+export async function vision(key: string, system: string, text: string, image: { mime: string; bytes: Buffer }, fetcher: typeof fetch,
+  options: ChatOptions = {}): Promise<unknown> {
+  const content: Content = [{ type: "text", text }, { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.bytes.toString("base64")}` } }];
+  const models = [...new Set([process.env.GROQ_VISION_MODEL?.trim(), ...VISION_MODELS].filter((model): model is string => Boolean(model)))];
+  for (const [index, model] of models.entries()) {
+    const result = await callGroq(key, model, system, content, fetcher, options);
+    if (!result.error) {
+      options.onModel?.(model);
+      return parseReply(result.response);
+    }
+    if (!modelGone(result.error) || index === models.length - 1) raise(result.error, options);
+  }
+  return fail(503, "GENERATOR_MODEL", "No AI model that reads images is available. Ask the admin to set GROQ_VISION_MODEL.");
 }

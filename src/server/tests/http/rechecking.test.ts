@@ -10,7 +10,7 @@ const FULL = "Photosynthesis turns light energy into chemical energy stored as g
 const SAME = "In the chloroplast, photosynthesis turns light energy into chemical energy, stored as glucose.";
 const OTHER = "Plants breathe out oxygen at night and absorb carbon dioxide through their roots.";
 
-type Pair = { questionNumber: number; wording: string; gap: number; higher: { attemptId: string; candidate: string; awarded: number }; lower: { attemptId: string; candidate: string; awarded: number } };
+type Group = { questionNumber: number; wording: string; spread: number; usual: number; answers: Array<{ attemptId: string; candidate: string; awarded: number }> };
 
 /** Its own exam (window closed, not published): one written question, four graded answers, one still being written. */
 async function fixture() {
@@ -62,18 +62,18 @@ describe("Smart rechecking", () => {
 
     const result = await request(api, { cookie: owner });
     expect(result).toMatchObject({ status: 200, data: { published: false, writtenQuestions: 1, gradedAnswers: 3, more: 0 } });
-    const pairs = result.data.pairs as Pair[];
-    expect(pairs).toHaveLength(1);
-    expect(pairs[0]).toMatchObject({ questionNumber: 1, wording: "same", gap: 3,
-      higher: { attemptId: full, candidate: "Recheck Full", awarded: 4 }, lower: { attemptId: same, candidate: "Recheck Same", awarded: 1 } });
+    const groups = result.data.groups as Group[];
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ questionNumber: 1, wording: "same", spread: 3, usual: 4,
+      answers: [{ attemptId: full, candidate: "Recheck Full", awarded: 4 }, { attemptId: same, candidate: "Recheck Same", awarded: 1 }] });
 
     // Reading the suggestions changed nothing.
     const again = await request(api, { cookie: owner });
-    expect((again.data.pairs as Pair[])[0].lower.awarded).toBe(1);
+    expect((again.data.groups as Group[])[0].answers[1].awarded).toBe(1);
 
-    // The examiner decides through the usual grade path; the pair then goes away.
+    // The examiner decides through the usual grade path; the group then goes away.
     expect(await request(`/api/answers/${same}/${qid}/grade`, { cookie: owner, method: "PATCH", data: { marks: 4, feedback: "Rechecked" } }))
       .toMatchObject({ status: 200, data: { marks: 4, score: 4 } });
-    expect(await request(api, { cookie: owner })).toMatchObject({ status: 200, data: { pairs: [] } });
+    expect(await request(api, { cookie: owner })).toMatchObject({ status: 200, data: { groups: [] } });
   });
 });

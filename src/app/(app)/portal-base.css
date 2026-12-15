@@ -703,3 +703,12 @@
 :where(.portal-root) .rechecks summary h3{display:inline;margin:0}
 :where(.portal-root) .rechecks .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 :where(.portal-root) .recheck-form{flex-basis:100%}
+:where(.portal-root) .mock-questions{list-style:none;margin:12px 0;padding:0;display:grid;gap:16px}
+:where(.portal-root) .mock-timer{position:sticky;top:8px;z-index:2;margin:0 0 12px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-variant-numeric:tabular-nums}
+:where(.portal-root) .practice-model{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
+:where(.portal-root) .handwritten{margin-top:12px}
+:where(.portal-root) .handwritten-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:start;margin-top:12px}
+:where(.portal-root) .handwritten-photo{width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+:where(.portal-root) .handwritten textarea{width:100%;font-family:var(--font-mono,ui-monospace,monospace)}
+@media (max-width:720px){:where(.portal-root) .handwritten-grid{grid-template-columns:1fr}}
+:where(.portal-root) .verification-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
