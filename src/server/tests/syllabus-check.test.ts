@@ -26,3 +26,18 @@ describe("out-of-syllabus check", () => {
     expect(checkQuestion({ topic: "Cells", text: "Name the cell membrane's job." }, taught, []).foundIn).toEqual(["Week 1"]);
   });
 });
+
+describe("out-of-syllabus check: word forms", () => {
+  it("matches other forms of a taught word, not unrelated words that share a start", async () => {
+    const { sameRoot } = await import("../syllabus-check");
+    expect([sameRoot("algebra", "algebraic"), sameRoot("logical", "logic"), sameRoot("cell", "cellular"), sameRoot("mitochondria", "mito")])
+      .toEqual([true, true, false, false]);
+  });
+
+  it("counts a topic taught under another form of its name", () => {
+    const course = [{ label: "Course description", text: "Number sense, algebraic reasoning and checking your own work." }];
+    expect(checkQuestion({ topic: "Algebra", text: "Algebra: what is 22 + 1?" }, course, ["Linear equations"]))
+      .toMatchObject({ verdict: "taught", topicTaught: true, foundIn: ["Course description"] });
+    expect(checkQuestion({ topic: "Logic", text: "Logic: what is 52 + 1?" }, course, []).verdict).toBe("not_found");
+  });
+});

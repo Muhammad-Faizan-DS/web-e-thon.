@@ -1,5 +1,5 @@
 /**
- * Smart rechecking: written answers that say nearly the same thing but were given clearly different marks. Each pair is
+ * Smart rechecking: written answers that say nearly the same thing but were given clearly different marks. Each group is
  * a suggestion for the examiner to read again, nothing more. No mark changes here: if the examiner decides one mark was
  * wrong, they set it through the usual grade or regrade path, with a reason once results are published.
  *
@@ -22,7 +22,7 @@ export const SAME_WORDS = 0.75;
 export const MIN_WORDS = 4;
 /** A gap of at least this share of the question's marks is worth a second look. */
 export const CLEAR_GAP = 0.25;
-const MAX_PAIRS = 60;
+const MAX_GROUPS = 40;
 
 const COMMON = new Set(("a an the and or but if so of to in on at by for with from as is are was were be been being it its this that " +
   "these those there their they them he she his her we our you your i my me do does did not no can could will would should may might " +
@@ -42,25 +42,48 @@ export function sameMeaning(left: Set<string>, right: Set<string>): "same" | "ne
 }
 
 export type Graded = { id: string; text: string; cents: number };
-export type Recheck = { left: Graded; right: Graded; wording: "same" | "nearly"; gapCents: number };
+export type Recheck = { answers: Graded[]; wording: "same" | "nearly"; spreadCents: number };
 
-/** Pairs of graded answers to one question that say nearly the same thing but differ clearly in marks; widest gap first. */
+/**
+ * Groups of graded answers to one question that say the same or nearly the same thing but whose marks are spread at
+ * least a quarter of the question apart: each group once (not every pair in it), widest spread first.
+ */
 export function inconsistentMarks(answers: Graded[], marks: number): Recheck[] {
   const parsed = answers.map((answer) => ({ answer, words: contentWords(answer.text) })).filter(({ words }) => words.size > 0);
   const threshold = Math.max(1, Math.round(marks * 100 * CLEAR_GAP));
-  const pairs: Recheck[] = [];
-  for (let a = 0; a < parsed.length; a++) for (let b = a + 1; b < parsed.length; b++) {
-    const gapCents = Math.abs(parsed[a].answer.cents - parsed[b].answer.cents);
-    if (gapCents < threshold) continue;
-    const wording = sameMeaning(parsed[a].words, parsed[b].words);
-    if (!wording) continue;
-    const [left, right] = parsed[a].answer.cents >= parsed[b].answer.cents ? [parsed[a].answer, parsed[b].answer] : [parsed[b].answer, parsed[a].answer];
-    pairs.push({ left, right, wording, gapCents });
+  // Each answer joins the first group whose first answer it says the same thing as, so groups cannot drift by chaining.
+  const groups: Array<{ seed: Set<string>; members: Graded[]; nearly: boolean }> = [];
+  for (const { answer, words } of parsed) {
+    let placed = false;
+    for (const group of groups) {
+      const wording = sameMeaning(group.seed, words);
+      if (!wording) continue;
+      group.members.push(answer);
+      group.nearly ||= wording === "nearly";
+      placed = true;
+      break;
+    }
+    if (!placed) groups.push({ seed: words, members: [answer], nearly: false });
   }
-  return pairs.sort((x, y) => y.gapCents - x.gapCents || (x.wording === "same" ? -1 : 1));
+  const result: Recheck[] = [];
+  for (const { members, nearly } of groups) {
+    if (members.length < 2) continue;
+    const list = [...members].sort((x, y) => y.cents - x.cents);
+    const spreadCents = list[0].cents - list[list.length - 1].cents;
+    if (spreadCents < threshold) continue;
+    result.push({ answers: list, wording: nearly ? "nearly" : "same", spreadCents });
+  }
+  return result.sort((x, y) => y.spreadCents - x.spreadCents || y.answers.length - x.answers.length);
 }
 
-/** Every written question's pairs worth rechecking, for the examiner who owns the exam. Submitted, non-sandbox attempts only. */
+/** The mark most answers in a group were given (the higher one on a tie). */
+export function usualMark(answers: Graded[]) {
+  const counts = new Map<number, number>();
+  for (const { cents } of answers) counts.set(cents, (counts.get(cents) ?? 0) + 1);
+  return [...counts].sort((x, y) => y[1] - x[1] || y[0] - x[0])[0][0];
+}
+
+/** Every written question's groups worth rechecking, for the examiner who owns the exam. Submitted, non-sandbox attempts only. */
 export async function markRechecks(examinerId: string, examId: string) {
   return database().transaction(async (tx) => {
     const exam = await ownedExam(tx, examinerId, examId);
@@ -85,14 +108,15 @@ export async function markRechecks(examinerId: string, examId: string) {
       attemptId: answer.id, candidate: byId.get(answer.id)?.name ?? "Candidate", answer: answer.text,
       awarded: answer.cents / 100, feedback: question.feedback.get(answer.id) ?? null,
     });
-    const pairs = [...questions.values()].sort((a, b) => a.position - b.position).flatMap((question) =>
-      inconsistentMarks(question.answers, question.marks).map((pair) => ({
+    const groups = [...questions.values()].sort((a, b) => a.position - b.position).flatMap((question) =>
+      inconsistentMarks(question.answers, question.marks).map((group) => ({
         questionId: question.qid, questionNumber: question.position, question: question.text, marks: question.marks,
-        wording: pair.wording, gap: pair.gapCents / 100, higher: side(question, pair.left), lower: side(question, pair.right),
+        wording: group.wording, spread: group.spreadCents / 100, usual: usualMark(group.answers) / 100,
+        answers: group.answers.map((answer) => side(question, answer)),
       })));
     return {
       published: exam.resultsPublished, writtenQuestions: questions.size, gradedAnswers: graded,
-      pairs: pairs.slice(0, MAX_PAIRS), more: Math.max(0, pairs.length - MAX_PAIRS),
+      groups: groups.slice(0, MAX_GROUPS), more: Math.max(0, groups.length - MAX_GROUPS),
     };
   });
 }

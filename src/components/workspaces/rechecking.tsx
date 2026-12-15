@@ -1,36 +1,57 @@
 "use client";
 
 import { useState } from "react";
-import { Feedback } from "./common";
+import { DataTable, Feedback } from "./common";
 import { request, useAction, useResource } from "./client";
 
 /**
- * Smart rechecking: written answers that say nearly the same thing but got clearly different marks. Suggestions only:
- * the examiner reads both and, if one mark was wrong, sets it here through the normal grade or regrade path.
+ * Smart rechecking: groups of written answers that say nearly the same thing but got clearly different marks.
+ * Suggestions only: the examiner reads the group and, if some marks were wrong, sets the ticked answers to one mark
+ * through the normal grade or regrade path. Nothing changes until they press the button.
  */
-type Side = { attemptId: string; candidate: string; answer: string; awarded: number; feedback: string | null };
-type Pair = { questionId: string; questionNumber: number; question: string; marks: number; wording: "same" | "nearly"; gap: number; higher: Side; lower: Side };
-type Rechecks = { published: boolean; writtenQuestions: number; gradedAnswers: number; pairs: Pair[]; more: number };
+type Answer = { attemptId: string; candidate: string; answer: string; awarded: number; feedback: string | null };
+type Group = { questionId: string; questionNumber: number; question: string; marks: number; wording: "same" | "nearly"; spread: number; usual: number; answers: Answer[] };
+type Rechecks = { published: boolean; writtenQuestions: number; gradedAnswers: number; groups: Group[]; more: number };
 
-function Choice({ examId, pair, target, to, published, onDone }: { examId: string; pair: Pair; target: Side; to: number; published: boolean; onDone: () => Promise<void> }) {
+function GroupCard({ examId, group, published, onDone, onHide }: { examId: string; group: Group; published: boolean; onDone: () => Promise<void>; onHide: () => void }) {
   const job = useAction(onDone);
-  const [open, setOpen] = useState(false);
-  const label = `Give ${target.candidate} ${to} / ${pair.marks}`;
-  if (!open) return <button type="button" className="secondary" onClick={() => setOpen(true)}>{label}</button>;
-  return <form className="compact recheck-form" onSubmit={(event) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const body = { marks: to, feedback: String(form.get("feedback") ?? "") };
-    void job.run(() => published
-      ? request(`/api/exams/${examId}/results/regrade`, "POST", { ...body, attemptId: target.attemptId, qid: pair.questionId, reason: form.get("reason") })
-      : request(`/api/answers/${target.attemptId}/${pair.questionId}/grade`, "PATCH", body), published ? "Result regraded." : "Marks saved.");
-  }}>
-    <label>Feedback for {target.candidate}<input name="feedback" defaultValue={target.feedback ?? ""} /></label>
-    {published && <label>Regrade reason<input name="reason" required minLength={3} defaultValue="Rechecked against a near-identical answer" /></label>}
-    <button className="primary" disabled={job.busy}>{label}</button>
-    <button type="button" className="secondary" onClick={() => setOpen(false)}>Cancel</button>
+  const marks = [...new Set(group.answers.map(({ awarded }) => awarded))].sort((a, b) => b - a);
+  const [target, setTarget] = useState(group.usual);
+  // Raises start ticked; lowers start unticked, so a lower mark is always chosen on purpose.
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const ticked = (answer: Answer) => answer.awarded !== target && (overrides[answer.attemptId] ?? answer.awarded < target);
+  const chosen = group.answers.filter(ticked);
+  const [reason, setReason] = useState("Rechecked against answers that say the same thing");
+  return <article className="similar-pair">
+    <p><strong>Q{group.questionNumber}</strong> · {group.answers.length} answers say {group.wording === "same" ? "the same thing" : "nearly the same thing"} ·
+      marks from {group.answers[group.answers.length - 1].awarded} to {group.answers[0].awarded} / {group.marks}</p>
+    <p className="similar-question">{group.question}</p>
+    <DataTable headers={["Change", "Candidate", "Answer", "Mark now"]} rows={group.answers.map((answer) => [
+      <input key="tick" type="checkbox" aria-label={`Set ${answer.candidate} to ${target}`} disabled={answer.awarded === target}
+        checked={ticked(answer)} onChange={(event) => setOverrides((current) => ({ ...current, [answer.attemptId]: event.target.checked }))} />,
+      answer.candidate,
+      <span key="answer" title={answer.answer}>{answer.answer.length > 160 ? answer.answer.slice(0, 160) + "…" : answer.answer}</span>,
+      `${answer.awarded} / ${group.marks}`,
+    ])} />
+    <form className="compact recheck-form" onSubmit={(event) => {
+      event.preventDefault();
+      void job.run(async () => {
+        for (const answer of chosen) {
+          const body = { marks: target, feedback: answer.feedback ?? "" };
+          await (published
+            ? request(`/api/exams/${examId}/results/regrade`, "POST", { ...body, attemptId: answer.attemptId, qid: group.questionId, reason })
+            : request(`/api/answers/${answer.attemptId}/${group.questionId}/grade`, "PATCH", body));
+        }
+      }, `${chosen.length} mark${chosen.length === 1 ? "" : "s"} saved.`);
+    }}>
+      <label>Set ticked answers to<select value={target} onChange={(event) => { setTarget(Number(event.target.value)); setOverrides({}); }}>
+        {marks.map((value) => <option key={value} value={value}>{value} / {group.marks}{value === group.usual ? " (most given)" : ""}</option>)}</select></label>
+      {published && <label>Regrade reason<input required minLength={3} value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
+      <button className="primary" disabled={job.busy || !chosen.length}>Set {chosen.length} mark{chosen.length === 1 ? "" : "s"} to {target}</button>
+      <button type="button" className="secondary" onClick={onHide}>These marks are right</button>
+    </form>
     <Feedback error={job.error} note={job.note} />
-  </form>;
+  </article>;
 }
 
 export function MarkRechecks({ examId, onChanged }: { examId: string; onChanged: () => Promise<void> }) {
@@ -38,29 +59,17 @@ export function MarkRechecks({ examId, onChanged }: { examId: string; onChanged:
   const [hidden, setHidden] = useState<string[]>([]);
   const data = rechecks.data;
   const refresh = async () => { await Promise.all([rechecks.reload(), onChanged()]); };
-  const key = (pair: Pair) => `${pair.questionId}:${pair.higher.attemptId}:${pair.lower.attemptId}`;
-  const shown = data?.pairs.filter((pair) => !hidden.includes(key(pair))) ?? [];
+  const key = (group: Group) => `${group.questionId}:${group.answers.map(({ attemptId }) => attemptId).sort().join(",")}`;
+  const shown = data?.groups.filter((group) => !hidden.includes(key(group))) ?? [];
   return <details className="panel rechecks" open={Boolean(shown.length)}>
     <summary><h3 id="recheck-heading">Recheck: similar answers, different marks{data ? ` (${shown.length})` : ""}</h3></summary>
-    <p className="muted">Written answers that say nearly the same thing but were given marks a quarter or more of the question apart. One of
-      the two marks may be right; read both before changing anything. Nothing changes until you choose a mark and save it.</p>
+    <p className="muted">Groups of written answers that say nearly the same thing but were given marks a quarter or more of the question apart.
+      Read the group, pick the right mark and tick the answers to change (raises start ticked, lowers do not). Nothing changes until you save.</p>
     <Feedback error={rechecks.error} pending={rechecks.pending} />
     {data && (!data.writtenQuestions ? <p className="empty">This exam has no written questions.</p>
       : !shown.length ? <p className="empty">Marks look consistent across {data.gradedAnswers} graded written answers.</p>
-        : <div aria-live="polite">{shown.map((pair) => <article key={key(pair)} className="similar-pair">
-          <p><strong>Q{pair.questionNumber}</strong> · {pair.wording === "same" ? "the same key words" : "nearly the same words"} · marks {pair.gap} apart</p>
-          <p className="similar-question">{pair.question}</p>
-          <div className="similar-answers">{[pair.higher, pair.lower].map((side) => <div key={side.attemptId} className="similar-answer">
-            <h4>{side.candidate} · {side.awarded} / {pair.marks}</h4>
-            <p>{side.answer}</p>
-            {side.feedback && <small className="muted">Feedback: {side.feedback}</small>}
-          </div>)}</div>
-          <div className="actions">
-            <Choice examId={examId} pair={pair} target={pair.lower} to={pair.higher.awarded} published={data.published} onDone={refresh} />
-            <Choice examId={examId} pair={pair} target={pair.higher} to={pair.lower.awarded} published={data.published} onDone={refresh} />
-            <button type="button" className="secondary" onClick={() => setHidden((list) => [...list, key(pair)])}>Both marks are right</button>
-          </div>
-        </article>)}
-        {data.more > 0 && <p className="muted">{data.more} more pairs are not shown. Start with these.</p>}</div>)}
+        : <div aria-live="polite">{shown.map((group) => <GroupCard key={key(group)} examId={examId} group={group} published={data.published}
+          onDone={refresh} onHide={() => setHidden((list) => [...list, key(group)])} />)}
+        {data.more > 0 && <p className="muted">{data.more} more groups are not shown. Start with these.</p>}</div>)}
   </details>;
 }
