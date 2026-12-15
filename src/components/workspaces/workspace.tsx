@@ -144,9 +144,15 @@ export function AttemptWorkspace({ attemptId, userId, name, back, sandbox, allow
           throw new Error("Your browser did not allow fullscreen. Select Try again and accept the fullscreen prompt.");
         }
       }
-      token.current = sessionStorage.getItem(scope) ?? "";
-      const data = await heartbeat(true);
-      if (data.status === "in_progress" && data.sessionId) {
+      // Acknowledge rules on the server first: that starts the clock and consumes the activation key.
+      const began = await request<AttemptState>(api + "/begin", "POST", { takeover: true, deviceCheck: isDesktop() });
+      apply(began);
+      if (began.data.sessionId) {
+        token.current = began.data.sessionId;
+        sessionStorage.setItem(scope, began.data.sessionId);
+      }
+      const data = began.data;
+      if (data.status === "in_progress" && token.current) {
         for (let second = 3; second > 0; second--) {
           setCountdown(second);
           await new Promise((resolve) => setTimeout(resolve, 1_000));

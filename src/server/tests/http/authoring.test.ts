@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { login, request, expectCode, createDraft, activate, db, serverLogs, identities, base } from "./helpers";
+import { login, request, expectCode, createDraft, activate, beginRules, db, serverLogs, identities, base } from "./helpers";
 
 describe("Exam authoring: sections, imports, keys, the examiner dashboard, the builder and demo test exams", () => {
   it("authors sectioned exams through manual entry, text, CSV and ZIP with exam isolation", async ({ onTestFailed }) => {
@@ -108,14 +108,15 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
     const enrolled = await request(e + "/enrollments", { cookie: examiner, method: "POST", data: { candidates: [{ candidateId: identities.candidate2 }] } });
     const keys = await request(e + "/keys", { cookie: examiner, method: "POST", data: { enrollmentIds: [enrolled.data[0].id] } });
     const started = await request(e + "/attempts", { cookie: candidate, method: "POST", data: { deviceCheck: true, key: keys.data[0].key } });
-    expect(started, JSON.stringify(started)).toMatchObject({ status: 201, data: { totalQuestions: 3 } });
+    expect(started, JSON.stringify(started)).toMatchObject({ status: 201, data: { totalQuestions: 3, awaitingRules: true } });
+    const began = await beginRules(candidate, started.data.id);
     const state = await request(`/api/attempts/${started.data.id}`, { cookie: candidate });
     expect(state.data.sections).toEqual([
       { id: sectionB, title: "B — Written", instructions: "Show your reasoning.", firstPosition: 1, count: 1 },
       { id: sectionA, title: "A — MCQs", instructions: "", firstPosition: 2, count: 2 },
     ]);
     expect(state.data.palette.map(({ sectionId }: { sectionId: string }) => sectionId)).toEqual([sectionB, sectionA, sectionA]);
-    const first = await request(`/api/attempts/${started.data.id}/questions/1`, { cookie: candidate, headers: { "x-exam-session-id": started.data.sessionId } });
+    const first = await request(`/api/attempts/${started.data.id}/questions/1`, { cookie: candidate, headers: { "x-exam-session-id": began.data.sessionId } });
     expect(first.data).toMatchObject({ sectionId: sectionB, type: "written", marks: 5 });
     expect(JSON.stringify(first)).not.toContain("isCorrect");
     expectCode(await request(s, { cookie: examiner, method: "PATCH", data: { id: sectionA, title: "Renamed" } }), 409, "EXAM_FROZEN");
@@ -161,14 +162,18 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
     expect((await request(quiz.exam + "/keys", { cookie: examiner })).data.find(({ enrollmentId }: { enrollmentId: string }) => enrollmentId === theirEnrollment))
       .toMatchObject({ status: "active", key: reissued.data[0].key });
     const started = await startQuiz(candidate, mine.toLowerCase());
-    expect(started, JSON.stringify(started)).toMatchObject({ status: 201, data: { totalQuestions: 2 } });
+    expect(started, JSON.stringify(started)).toMatchObject({ status: 201, data: { totalQuestions: 2, awaitingRules: true } });
+    // Key stays active on the rules screen; acknowledging rules consumes it.
+    expect((await request(quiz.exam + "/keys", { cookie: examiner })).data.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate))
+      .toMatchObject({ status: "active", key: mine });
+    await beginRules(candidate, started.data.id);
     expect((await request(quiz.exam + "/keys", { cookie: examiner })).data.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate))
       .toMatchObject({ status: "used", key: null });
     const monitor = await request(quiz.exam + "/monitor", { cookie: examiner });
     expect(monitor, JSON.stringify(monitor)).toMatchObject({ status: 200, data: { attempts: [expect.objectContaining({ id: started.data.id })] } });
     expect((await request(`/api/exams/${quiz.examId}/analytics/collusion`, { cookie: examiner })).status).toBe(200);
     const audit = await request("/api/audit", { cookie: admin });
-    expect(audit.data.map(({ action }: { action: string }) => action)).toEqual(expect.arrayContaining(["exam_published", "candidates_enrolled"]));
+    expect(audit.data.map(({ action }: { action: string }) => action)).toEqual(expect.arrayContaining(["exam_published", "candidates_enrolled", "attempt_clock_started"]));
 
     // Practice: no key, unlimited open questions, result visible right after submit with verification details.
     const practice = await createDraft(examiner, { title: "Practice set", examType: "practice", totalMarks: 2,
@@ -179,9 +184,10 @@ describe("Exam authoring: sections, imports, keys, the examiner dashboard, the b
     const dashboard = await request("/api/candidate/exams", { cookie: otherCandidate });
     expect(dashboard.data.available).toEqual(expect.arrayContaining([expect.objectContaining({ id: practice.examId, keyRequired: false, examType: "practice" })]));
     const run = await request(practice.exam + "/attempts", { cookie: otherCandidate, method: "POST", data: { deviceCheck: true } });
-    expect(run, JSON.stringify(run)).toMatchObject({ status: 201 });
+    expect(run, JSON.stringify(run)).toMatchObject({ status: 201, data: { awaitingRules: true } });
+    const beganPractice = await beginRules(otherCandidate, run.data.id);
     const a = `/api/attempts/${run.data.id}`;
-    const session = run.data.sessionId as string;
+    const session = beganPractice.data.sessionId as string;
     const first = await request(a + "/questions/1", { cookie: otherCandidate, headers: { "x-exam-session-id": session } });
     expect((await request(a + "/answers", { cookie: otherCandidate, method: "PUT", data: { sessionId: session, answers: [{ qid: first.data.id, response: "a", seq: 1 }] } })).status).toBe(200);
     const submitted = await request(a + "/submit", { cookie: otherCandidate, method: "POST", data: { sessionId: session } });

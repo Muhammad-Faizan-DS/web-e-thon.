@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { login, request, expectCode, createDraft, activate, db, serverLogs, identities, password, base } from "./helpers";
+import { login, request, expectCode, createDraft, activate, beginRules, db, serverLogs, identities, password, base } from "./helpers";
 
 describe("Results: grading gates, disputes, publishing, analytics and exports", () => {
   it("gates publication on written grading and incident review, then signs a candidate PDF", async ({ onTestFailed }) => {
@@ -183,8 +183,9 @@ describe("Results: grading gates, disputes, publishing, analytics and exports", 
       const key = enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === person.id).key;
       const run = await request(draft.exam + "/attempts", { cookie, method: "POST", data: { deviceCheck: true, key } });
       expect(run.status, JSON.stringify(run)).toBe(201);
+      const began = await beginRules(cookie, run.data.id);
       const a = "/api/attempts/" + run.data.id;
-      const sessionId: string = run.data.sessionId;
+      const sessionId: string = began.data.sessionId;
       const answers = [];
       for (let position = 1; position <= questions.length; position++) {
         const shown = await request(`${a}/questions/${position}`, { cookie, headers: { "x-exam-session-id": sessionId } });

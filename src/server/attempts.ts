@@ -11,6 +11,7 @@ import { newSessionId } from "./paper";
 import { explain, expiredBy, normalSaveGrace, recordGap, recordSignal, reviewCounts, saveGrace, settleDeparture, writeSignal } from "./integrity";
 import type { eventInput } from "@/lib/contracts/operations";
 import { issueReceipt } from "./receipts";
+import { awaitingRulesSql, deadline, rulesPending } from "./start";
 
 type Attempt = typeof attempts.$inferSelect;
 type Action<T> = (tx: Tx, attempt: Attempt, now: Date) => Promise<T>;
@@ -23,7 +24,9 @@ async function withAttempt<T>(actor: Actor, attemptId: string, action: Action<T>
     if (!stored) fail(403, "FORBIDDEN", "This attempt is unavailable.");
     const now = new Date();
     let attempt = await settleDeparture(tx, stored, now);
-    if (attempt.status === "in_progress" && now.getTime() >= attempt.deadlineAt.getTime() + saveGrace(attempt)) {
+    // Rules screen: the placeholder deadline must not auto-submit before the candidate acknowledges rules.
+    if (attempt.status === "in_progress" && !rulesPending(attempt.settings)
+      && now.getTime() >= attempt.deadlineAt.getTime() + saveGrace(attempt)) {
       const [closed] = await tx.update(attempts).set({ status: "auto_submitted", submittedAt: attempt.deadlineAt })
         .where(eq(attempts.id, attempt.id)).returning();
       attempt = closed;
@@ -44,7 +47,14 @@ function assertSession(attempt: Attempt, sessionId: string) {
   if (attempt.activeSessionId !== sessionId) fail(409, "SESSION_SUPERSEDED", "This attempt is active in another window.");
 }
 
+function assertRulesAccepted(attempt: Attempt) {
+  if (rulesPending(attempt.settings)) {
+    fail(409, "RULES_REQUIRED", "Acknowledge the exam rules to start the timer.");
+  }
+}
+
 function assertActive(attempt: Attempt, now: Date, graceMs = 0, allowHold = false) {
+  assertRulesAccepted(attempt);
   if (attempt.status === "auto_submitted" || now.getTime() >= attempt.deadlineAt.getTime() + graceMs) {
     fail(409, "DEADLINE_PASSED", "The exam deadline has passed.");
   }
@@ -62,6 +72,19 @@ async function openLimit(tx: Tx, attempt: Attempt) {
 
 function questionAnswerJoin() {
   return and(eq(attemptQuestions.attemptId, answers.attemptId), eq(attemptQuestions.questionId, answers.questionId));
+}
+
+async function projectedDeadline(tx: Tx, attempt: Attempt, now: Date) {
+  if (!rulesPending(attempt.settings)) return attempt.deadlineAt;
+  if (attempt.isSandbox) return new Date(now.getTime() + Math.max(0, attempt.deadlineAt.getTime() - attempt.startedAt.getTime()));
+  const [exam] = await tx.select({ endsAt: exams.endsAt, durationMin: exams.durationMin }).from(exams).where(eq(exams.id, attempt.examId));
+  if (!exam) return attempt.deadlineAt;
+  let multiplier = 1;
+  if (attempt.enrollmentId) {
+    const [row] = await tx.select({ timeMultiplier: enrollments.timeMultiplier }).from(enrollments).where(eq(enrollments.id, attempt.enrollmentId));
+    multiplier = row?.timeMultiplier ?? 1;
+  }
+  return deadline(now, exam.endsAt, exam.durationMin, multiplier);
 }
 
 async function state(tx: Tx, attempt: Attempt, includeSession = false): Promise<AttemptState> {
@@ -82,9 +105,14 @@ async function state(tx: Tx, attempt: Attempt, includeSession = false): Promise<
     const members = palette.filter((item) => item.sectionId === id);
     return detail ? [{ ...detail, firstPosition: members[0].position, count: members.length }] : [];
   });
+  const now = new Date();
+  const awaiting = rulesPending(attempt.settings);
+  const deadlineAt = await projectedDeadline(tx, attempt, now);
   return {
-    id: attempt.id, examId: attempt.examId, status: attempt.status, startedAt: attempt.startedAt.toISOString(),
-    deadlineAt: attempt.deadlineAt.toISOString(), submittedAt: attempt.submittedAt?.toISOString() ?? null, isSandbox: attempt.isSandbox,
+    id: attempt.id, examId: attempt.examId, status: attempt.status,
+    startedAt: (awaiting ? now : attempt.startedAt).toISOString(),
+    deadlineAt: deadlineAt.toISOString(), submittedAt: attempt.submittedAt?.toISOString() ?? null, isSandbox: attempt.isSandbox,
+    awaitingRules: awaiting,
     ...(includeSession ? { sessionId: attempt.activeSessionId } : {}),
     openLimit: await openLimit(tx, attempt), reviewUntil: attempt.reviewUntil?.toISOString() ?? null,
     integrityMode: attempt.settings.integrityMode, incidentCount: await reviewCounts(tx, attempt.id), currentIndex: attempt.currentIndex, totalQuestions: rows.length,
@@ -100,9 +128,10 @@ export function heartbeat(actor: Actor, attemptId: string, sessionId?: string) {
   return withAttempt(actor, attemptId, async (tx, attempt, now) => {
     if (sessionId) assertSession(attempt, sessionId);
     if (attempt.status !== "in_progress") return state(tx, attempt);
-    if (now >= attempt.deadlineAt) return state(tx, attempt);
+    // Placeholder window-end deadline while on rules must not look like time ran out.
+    if (!rulesPending(attempt.settings) && now >= attempt.deadlineAt) return state(tx, attempt);
     const activeSessionId = sessionId ?? newSessionId();
-    await recordGap(tx, attempt, now);
+    if (!rulesPending(attempt.settings)) await recordGap(tx, attempt, now);
     await tx.update(attempts).set({ activeSessionId, lastHeartbeatAt: now }).where(eq(attempts.id, attemptId));
     const news = await tx.select({ id: announcements.id, message: announcements.message, createdAt: announcements.createdAt,
       private: sql<boolean>`${announcements.targetCandidateId} is not null`, read: sql<boolean>`${announcementReads.readAt} is not null` })
@@ -243,7 +272,8 @@ export function submitAttempt(actor: Actor, attemptId: string, sessionId: string
 
 export async function sweepExpired() {
   const updated = await database().update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
-    .where(and(eq(attempts.status, "in_progress"), expiredBy(new Date()))).returning({ id: attempts.id });
+    .where(and(eq(attempts.status, "in_progress"), sql`not (${awaitingRulesSql})`, expiredBy(new Date())))
+    .returning({ id: attempts.id });
   for (const { id } of updated) await issueReceipt(database(), id);
   return { finalized: updated.length };
 }

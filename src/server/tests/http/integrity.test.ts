@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { login, request, expectCode, createDraft, activate, db, serverLogs, identities } from "./helpers";
+import { login, request, expectCode, createDraft, activate, beginRules, db, serverLogs, identities } from "./helpers";
 
 describe("Integrity: review and strict modes, re-attempt requests and the camera", () => {
   it("enforces strict re-attempt approval and replaces the paper after cooldown", async ({ onTestFailed }) => {
@@ -60,8 +60,9 @@ describe("Integrity: review and strict modes, re-attempt requests and the camera
     const enrolled = await request(draft.exam + "/enrollments", { cookie: examiner, method: "POST", data: { candidates: [{ candidateId: identities.candidate }] } });
     const started = await request(draft.exam + "/attempts", { cookie: candidate, method: "POST", data: { deviceCheck: true, cameraReady: true, key: enrolled.data[0].key } });
     expect(started, JSON.stringify(started)).toMatchObject({ status: 201 });
+    const began = await beginRules(candidate, started.data.id);
     const a = `/api/attempts/${started.data.id}`;
-    const sessionId = started.data.sessionId as string;
+    const sessionId = began.data.sessionId as string;
     const signal = (type: string) => request(a + "/events", { cookie: candidate, method: "POST", data: { sessionId, type } });
     const absentSince = async () => (await db.query<{ since: string | null }>("select camera_absent_since as since from attempts where id = $1", [started.data.id])).rows[0].since;
 
@@ -195,8 +196,9 @@ describe("Integrity: review and strict modes, re-attempt requests and the camera
     const fixture = await activate(examiner, camera);
     const run = await request(camera.exam + "/attempts", { cookie: candidate, method: "POST", data: { deviceCheck: true, cameraReady: true, key: fixture.key } });
     expect(run.status, JSON.stringify(run)).toBe(201);
+    const began = await beginRules(candidate, run.data.id);
     const send = (frames: string[]) => request("/api/attempts/" + run.data.id + "/events", { cookie: candidate, method: "POST",
-      data: { sessionId: run.data.sessionId, type: "camera_multiple_faces", frames } });
+      data: { sessionId: began.data.sessionId, type: "camera_multiple_faces", frames } });
     const notJpeg = "data:image/jpeg;base64," + Buffer.from("not a picture").toString("base64");
     expectCode(await send([notJpeg, notJpeg, notJpeg]), 400, "INVALID_FRAME");
     const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]).toString("base64");

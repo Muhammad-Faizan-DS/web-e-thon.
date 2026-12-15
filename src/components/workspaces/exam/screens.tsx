@@ -20,7 +20,8 @@ export function StartScreen({ attempt, heading, remaining, allowPaste, countdown
   return <section className="panel start-screen">
     <div className="start-hero"><RocketSticker className="start-sticker" />
       <div><p className="eyebrow">Ready when you are</p><h1>{heading}</h1>
-        <p>{plural(attempt.totalQuestions, "question")} · {Math.ceil(remaining / 60)} minutes on the server clock. You&apos;ve got this.</p></div></div>
+        <p>{plural(attempt.totalQuestions, "question")} · {Math.ceil(remaining / 60)} minutes on the server clock
+          {attempt.awaitingRules ? " once you start" : ""}. You&apos;ve got this.</p></div></div>
     <ul className="rules">
       {attempt.integrityMode !== "standard" && <li className="tone-coral"><span className="rule-icon"><Maximize aria-hidden="true" size={18} /></span>
         <span>The exam runs in fullscreen and new tabs are blocked. If you leave it or switch tabs, it&apos;s recorded and you have
@@ -29,7 +30,7 @@ export function StartScreen({ attempt, heading, remaining, allowPaste, countdown
       {attempt.integrityMode === "standard" && <li className="tone-mint"><span className="rule-icon"><Sparkles aria-hidden="true" size={18} /></span>
         <span>Practice mode: fullscreen is optional and activity is only logged. Relax and give it a go.</span></li>}
       <li className="tone-sky"><span className="rule-icon"><CloudCheck aria-hidden="true" size={18} /></span>
-        <span>Answers save automatically, even offline. Your timer keeps running on the server.</span></li>
+        <span>Answers save automatically, even offline. Your timer starts when you continue and then keeps running on the server.</span></li>
       <li className="tone-sun"><span className="rule-icon"><Ban aria-hidden="true" size={18} /></span>
         <span>Copy, paste and right-click are blocked inside the exam{allowPaste ? " (paste is allowed for you)" : ""}.</span></li>
       {attempt.openLimit !== null && <li className="tone-lilac"><span className="rule-icon"><Lock aria-hidden="true" size={18} /></span>

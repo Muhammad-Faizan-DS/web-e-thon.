@@ -132,7 +132,8 @@ export const attempts = pgTable("attempts", {
   cameraAbsentSince: time("camera_absent_since"),
   handMessage: text("hand_message"),
   scoreCents: integer("score_cents"),
-  settings: jsonb("settings").$type<ExamSettings>().notNull(),
+  /** Exam settings plus optional start-gate fields (`awaitingRules`, `activationKeyId`) until rules are acknowledged. */
+  settings: jsonb("settings").$type<ExamSettings & { awaitingRules?: boolean; activationKeyId?: string }>().notNull(),
 }, (t) => [index("attempts_exam_idx").on(t.examId), index("attempts_candidate_idx").on(t.candidateId),
   index("attempts_deadline_idx").on(t.deadlineAt).where(sql`${t.status} = 'in_progress'`),
   unique().on(t.enrollmentId, t.attemptNo),

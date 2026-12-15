@@ -10,6 +10,7 @@ type Tile = {
   enrollmentId: string; candidateId: string; name: string; email: string; isExternal: boolean; attemptId: string | null; status: string;
   position: number; total: number; seen: number; answered: number; openCount: number; lockedCount: number; openLimit: number | null;
   timeLeftSec: number | null; deadlineAt: string | null; submittedAt: string | null; lastHeartbeatAt: string | null;
+  awaitingRules?: boolean;
   connection: "online" | "offline" | "inactive"; gapSeconds: number; timeCreditSec: number; inReviewPause: boolean;
   handRaisedAt: string | null; handMessage: string | null; keyLocked: boolean;
   incidents: { priority: number; review: number; low: number; unreviewed: number; total: number };

@@ -1,13 +1,17 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { activationKeys, attempts, attemptQuestions, auditLog, enrollments, exams, reattemptRequests } from "../../db/schema";
-import { type startInput } from "@/lib/contracts/core";
+import { type beginInput, type ExamSettings, type startInput } from "@/lib/contracts/core";
 import { type z } from "zod";
+import { audit } from "./admin";
 import { type Actor } from "./auth";
-import { database } from "./database";
+import { database, type Tx } from "./database";
 import { fail } from "./errors";
 import { examPool, paperSections } from "./exam-lookup";
 import { checkPaper, drawPaper, hashKey, keyMatches, newSessionId, paperSeed, reattemptIssues } from "./paper";
 import { reattemptKey, recentAttemptCondition } from "./requests";
+
+/** Attempt settings may carry start-gate fields until the rules screen is acknowledged (no migration). */
+export type AttemptSettings = ExamSettings & { awaitingRules?: boolean; activationKeyId?: string };
 
 export function requireDesktop(deviceCheck: boolean, headers: Headers) {
   if (!deviceCheck || headers.get("sec-ch-ua-mobile") === "?1" ||
@@ -19,6 +23,14 @@ export function requireDesktop(deviceCheck: boolean, headers: Headers) {
 export function deadline(startedAt: Date, endsAt: Date, durationMin: number, multiplier: number) {
   return new Date(Math.min(endsAt.getTime(), startedAt.getTime() + Math.round(durationMin * multiplier * 60_000)));
 }
+
+/** True while the candidate still has the rules screen open: clock and activation key have not started. */
+export function rulesPending(settings: ExamSettings) {
+  return Boolean((settings as AttemptSettings).awaitingRules);
+}
+
+/** SQL fragment: in-progress attempts that are still on the rules screen (excluded from deadline sweeps). */
+export const awaitingRulesSql = sql`coalesce((${attempts.settings}->>'awaitingRules')::boolean, false)`;
 
 export async function candidateExams(candidateId: string) {
   const now = new Date();
@@ -57,6 +69,11 @@ export async function candidateExams(candidateId: string) {
   return buckets;
 }
 
+/**
+ * Creates the attempt and draws the paper after key/camera checks, but does **not** start the server clock or
+ * consume the activation key. Those happen in `beginAttempt` when the candidate acknowledges the rules screen
+ * (PRD §5 steps 10–12 / BR-02, BR-17).
+ */
 export async function startAttempt(actor: Actor, examId: string, input: z.infer<typeof startInput>, headers: Headers) {
   requireDesktop(input.deviceCheck, headers);
   const sandbox = input.sandbox;
@@ -111,11 +128,20 @@ export async function startAttempt(actor: Actor, examId: string, input: z.infer<
     if (issues.length > 0) fail(409, "PUBLISH_CHECKLIST_FAILED", issues.join(" "));
     const startedAt = new Date();
     if (!sandbox && startedAt >= exam.endsAt) fail(409, "EXAM_WINDOW_CLOSED", "This exam cannot be started right now.");
+    // Placeholder deadline = window end so duration does not burn while reading rules; beginAttempt sets the real clock.
+    const placeholderDeadline = sandbox
+      ? new Date(startedAt.getTime() + exam.durationMin * 60_000)
+      : exam.endsAt;
+    const gate: AttemptSettings = {
+      ...settings,
+      awaitingRules: true,
+      ...(key ? { activationKeyId: key.id } : {}),
+    };
     const [attempt] = await tx.insert(attempts).values({
       examId, candidateId: actor.id, enrollmentId: enrollment?.id, isSandbox: sandbox, attemptNo: (previous?.attemptNo ?? 0) + 1,
-      startedAt, deadlineAt: sandbox ? new Date(startedAt.getTime() + exam.durationMin * 60_000) : deadline(startedAt, exam.endsAt, exam.durationMin, enrollment?.timeMultiplier ?? 1),
+      startedAt, deadlineAt: placeholderDeadline,
       activeSessionId: newSessionId(), lastHeartbeatAt: startedAt,
-      settings,
+      settings: gate,
     }).returning();
     const oldQuestions = previous ? await tx.select({ id: attemptQuestions.questionId }).from(attemptQuestions)
       .where(eq(attemptQuestions.attemptId, previous.id)) : null;
@@ -125,15 +151,87 @@ export async function startAttempt(actor: Actor, examId: string, input: z.infer<
     await tx.insert(attemptQuestions).values(paper.map((question) => ({
       ...question, attemptId: attempt.id, seenAt: question.position === 1 || !settings.sequentialReveal ? startedAt : null,
     })));
-    if (key) await tx.update(activationKeys).set({ status: "used", usedAt: startedAt }).where(eq(activationKeys.id, key.id));
+    // Key stays active until beginAttempt; freeze the paper once a real sitting exists.
     if (!sandbox && !exam.frozenAt) await tx.update(exams).set({ frozenAt: startedAt }).where(eq(exams.id, examId));
+    const projected = sandbox
+      ? placeholderDeadline
+      : deadline(startedAt, exam.endsAt, exam.durationMin, enrollment?.timeMultiplier ?? 1);
     return {
-      id: attempt.id, examId, status: attempt.status, deadlineAt: attempt.deadlineAt, startedAt,
-      sessionId: attempt.activeSessionId, totalQuestions: paper.length, isSandbox: sandbox,
+      id: attempt.id, examId, status: attempt.status, deadlineAt: projected, startedAt,
+      sessionId: attempt.activeSessionId, totalQuestions: paper.length, isSandbox: sandbox, awaitingRules: true,
     };
   });
   if ("rejected" in result && result.rejected) {
     fail(403, result.rejected, result.rejected === "KEY_LOCKED" ? "The activation key is locked." : "The activation key is invalid.");
   }
   return result;
+}
+
+/**
+ * Rules acknowledged: start the server clock (BR-02) and mark the activation key used (BR-17).
+ * Idempotent if the clock has already started.
+ */
+export async function beginAttempt(actor: Actor, attemptId: string, input: z.infer<typeof beginInput>, headers: Headers) {
+  if ("takeover" in input) requireDesktop(input.deviceCheck, headers);
+  return database().transaction(async (tx) => {
+    const [stored] = await tx.select().from(attempts).where(and(
+      eq(attempts.id, attemptId), eq(attempts.candidateId, actor.id), eq(attempts.isSandbox, actor.role === "examiner"),
+    )).for("update");
+    if (!stored) fail(403, "FORBIDDEN", "This attempt is unavailable.");
+    if (stored.status !== "in_progress") fail(409, "ATTEMPT_CLOSED", "This attempt is closed.");
+    const now = new Date();
+    const sessionId = "sessionId" in input ? input.sessionId : newSessionId();
+    if ("sessionId" in input && stored.activeSessionId !== input.sessionId) {
+      fail(409, "SESSION_SUPERSEDED", "This attempt is active in another window.");
+    }
+    if (!rulesPending(stored.settings)) {
+      if (stored.activeSessionId !== sessionId) {
+        await tx.update(attempts).set({ activeSessionId: sessionId, lastHeartbeatAt: now }).where(eq(attempts.id, attemptId));
+      }
+      return {
+        id: stored.id, examId: stored.examId, status: stored.status, deadlineAt: stored.deadlineAt, startedAt: stored.startedAt,
+        sessionId, totalQuestions: await questionCount(tx, attemptId), isSandbox: stored.isSandbox, awaitingRules: false,
+      };
+    }
+
+    const [exam] = await tx.select().from(exams).where(eq(exams.id, stored.examId)).for("update");
+    if (!exam) fail(403, "FORBIDDEN", "This exam is unavailable.");
+    let multiplier = 1;
+    if (!stored.isSandbox) {
+      if (now >= exam.endsAt) fail(409, "EXAM_WINDOW_CLOSED", "This exam cannot be started right now.");
+      const [enrollment] = stored.enrollmentId
+        ? await tx.select().from(enrollments).where(eq(enrollments.id, stored.enrollmentId)).for("update")
+        : [];
+      multiplier = enrollment?.timeMultiplier ?? 1;
+      const keyId = (stored.settings as AttemptSettings).activationKeyId;
+      if (keyId) {
+        const [key] = await tx.select().from(activationKeys).where(eq(activationKeys.id, keyId)).for("update");
+        if (!key || key.status !== "active") fail(403, "KEY_UNAVAILABLE", "Request an active activation key from your examiner.");
+        await tx.update(activationKeys).set({ status: "used", usedAt: now }).where(eq(activationKeys.id, key.id));
+      }
+    }
+
+    const startedAt = now;
+    const deadlineAt = stored.isSandbox
+      ? new Date(startedAt.getTime() + exam.durationMin * 60_000)
+      : deadline(startedAt, exam.endsAt, exam.durationMin, multiplier);
+    const examSettings = { ...stored.settings } as AttemptSettings;
+    delete examSettings.awaitingRules;
+    delete examSettings.activationKeyId;
+    await tx.update(attempts).set({
+      startedAt, deadlineAt, activeSessionId: sessionId, lastHeartbeatAt: now, settings: examSettings,
+    }).where(eq(attempts.id, attemptId));
+    await audit(tx, actor.id, "attempt_clock_started", "attempt", attemptId, {
+      after: { startedAt: startedAt.toISOString(), deadlineAt: deadlineAt.toISOString() },
+    });
+    return {
+      id: stored.id, examId: stored.examId, status: stored.status, deadlineAt, startedAt,
+      sessionId, totalQuestions: await questionCount(tx, attemptId), isSandbox: stored.isSandbox, awaitingRules: false,
+    };
+  });
+}
+
+async function questionCount(tx: Tx, attemptId: string) {
+  const rows = await tx.select({ id: attemptQuestions.questionId }).from(attemptQuestions).where(eq(attemptQuestions.attemptId, attemptId));
+  return rows.length;
 }

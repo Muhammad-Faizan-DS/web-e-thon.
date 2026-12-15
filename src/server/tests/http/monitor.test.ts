@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { login, request, expectCode, createDraft, activate, db, serverLogs, identities } from "./helpers";
+import { login, request, expectCode, createDraft, activate, beginRules, db, serverLogs, identities } from "./helpers";
 
 describe("The live monitor: candidate tiles, raised hands, announcements and camera exceptions", () => {
   it("runs the live monitor: candidate tiles, raised hands, private replies, read receipts and health", async ({ onTestFailed }) => {
@@ -20,14 +20,18 @@ describe("The live monitor: candidate tiles, raised hands, announcements and cam
     const keyFor = (id: string) => enrolled.data.find(({ candidateId }: { candidateId: string }) => candidateId === id).key;
     const started = await request(draft.exam + "/attempts", { cookie: candidate, method: "POST", data: { deviceCheck: true, key: keyFor(identities.candidate) } });
     expect(started.status).toBe(201);
-    const a = `/api/attempts/${started.data.id}`;
-    const session = started.data.sessionId as string;
-
+    expect(started.data.awaitingRules).toBe(true);
     let live = await request(draft.exam + "/monitor", { cookie: examiner });
     expect(live.data.summary).toMatchObject({ enrolled: 2, notStarted: 1, inProgress: 1, submitted: 0 });
     const tile = () => live.data.candidates.find(({ candidateId }: { candidateId: string }) => candidateId === identities.candidate);
-    expect(tile()).toMatchObject({ status: "in_progress", total: 1, connection: "online", handRaisedAt: null, incidents: { unreviewed: 0 } });
+    expect(tile()).toMatchObject({ status: "in_progress", total: 1, awaitingRules: true, handRaisedAt: null, incidents: { unreviewed: 0 } });
     expect(tile().timeLeftSec).toBeGreaterThan(0);
+
+    const began = await beginRules(candidate, started.data.id);
+    const a = `/api/attempts/${started.data.id}`;
+    const session = began.data.sessionId as string;
+    live = await request(draft.exam + "/monitor", { cookie: examiner });
+    expect(tile()).toMatchObject({ awaitingRules: false, connection: "online" });
 
     expectCode(await request(a + "/hand", { cookie: other, method: "POST", data: { sessionId: session, raised: true } }), 403, "FORBIDDEN");
     expect((await request(a + "/hand", { cookie: candidate, method: "POST", data: { sessionId: session, raised: true, message: "Q1 looks odd" } })).status).toBe(200);

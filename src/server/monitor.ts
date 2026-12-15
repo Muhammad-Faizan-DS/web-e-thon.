@@ -12,25 +12,27 @@ import { fail } from "./errors";
 import { ownedExam } from "./exam-lookup";
 import { expiredBy } from "./integrity";
 import { enrolledCandidateIds, notify } from "./notifications";
+import { awaitingRulesSql, deadline, rulesPending } from "./start";
 import { askableAnswers, incidentInquiries } from "./viva";
 
 export async function monitor(actor: Actor, examId: string) {
   const db = database();
   const [exam] = await db.select({ id: exams.id, title: exams.title, totalMarks: exams.totalMarks, resultsPublished: exams.resultsPublished,
-    endsAt: exams.endsAt, startsAt: exams.startsAt, settings: exams.settings, liveOpenLimit: exams.liveOpenLimit }).from(exams).where(and(eq(exams.id, examId), actor.role === "examiner" ? eq(exams.examinerId, actor.id) : undefined));
+    endsAt: exams.endsAt, startsAt: exams.startsAt, durationMin: exams.durationMin, settings: exams.settings, liveOpenLimit: exams.liveOpenLimit })
+    .from(exams).where(and(eq(exams.id, examId), actor.role === "examiner" ? eq(exams.examinerId, actor.id) : undefined));
   if (!exam) fail(403, "FORBIDDEN", "This exam is unavailable.");
   await db.update(attempts).set({ status: "auto_submitted", submittedAt: attempts.deadlineAt })
-    .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), expiredBy(new Date())));
+    .where(and(eq(attempts.examId, exam.id), eq(attempts.status, "in_progress"), sql`not (${awaitingRulesSql})`, expiredBy(new Date())));
   const relevant = and(eq(attempts.examId, examId), eq(attempts.isSandbox, false));
   const [roster, live, flags, logs, alerts, news, reads] = await Promise.all([
     db.select({ enrollmentId: enrollments.id, candidateId: users.id, name: users.name, email: users.email, isExternal: users.isExternal,
-      enrollmentStatus: enrollments.status, openLimitOverride: enrollments.openLimitOverride })
+      enrollmentStatus: enrollments.status, openLimitOverride: enrollments.openLimitOverride, timeMultiplier: enrollments.timeMultiplier })
       .from(enrollments).innerJoin(users, eq(users.id, enrollments.candidateId)).where(eq(enrollments.examId, examId)).orderBy(asc(users.name)),
     db.select({
       id: attempts.id, candidate: users.name, candidateId: attempts.candidateId, enrollmentId: attempts.enrollmentId, attemptNo: attempts.attemptNo,
       status: attempts.status, deadlineAt: attempts.deadlineAt, lastHeartbeatAt: attempts.lastHeartbeatAt, currentIndex: attempts.currentIndex,
       timeCreditSec: attempts.timeCreditSec, scoreCents: attempts.scoreCents, handRaisedAt: attempts.handRaisedAt, handMessage: attempts.handMessage,
-      reviewUntil: attempts.reviewUntil, submittedAt: attempts.submittedAt,
+      reviewUntil: attempts.reviewUntil, submittedAt: attempts.submittedAt, settings: attempts.settings,
       total: sql<number>`(select count(*)::int from attempt_questions q where q.attempt_id = ${attempts.id})`,
       locked: sql<number>`(select count(*)::int from attempt_questions q where q.attempt_id = ${attempts.id} and q.locked_at is not null)`,
       openCount: sql<number>`(select count(*)::int from attempt_questions q where q.attempt_id = ${attempts.id} and q.seen_at is not null and q.locked_at is null)`,
@@ -81,14 +83,19 @@ export async function monitor(actor: Actor, examId: string) {
   const candidates = roster.map((person) => {
     const attempt = latest.get(person.enrollmentId);
     const active = attempt?.status === "in_progress";
+    const onRules = Boolean(active && attempt && rulesPending(attempt.settings));
     const heard = attempt?.lastHeartbeatAt?.getTime() ?? 0;
     const limit = person.openLimitOverride ?? defaultLimit;
+    const clockEnd = active && attempt
+      ? (onRules ? deadline(new Date(now), exam.endsAt, exam.durationMin, person.timeMultiplier) : attempt.deadlineAt)
+      : null;
     return {
       ...person, attemptId: attempt?.id ?? null, status: attempt?.status ?? "not_started",
       position: attempt?.currentIndex ?? 0, total: attempt?.total ?? 0, seen: attempt?.seen ?? 0, answered: attempt?.answered ?? 0,
       openCount: attempt?.openCount ?? 0, lockedCount: attempt?.locked ?? 0, openLimit: limit === 0 ? null : limit,
-      timeLeftSec: active ? Math.max(0, Math.floor((attempt.deadlineAt.getTime() - now) / 1_000)) : null,
-      deadlineAt: attempt?.deadlineAt ?? null, submittedAt: attempt?.submittedAt ?? null, lastHeartbeatAt: attempt?.lastHeartbeatAt ?? null,
+      timeLeftSec: clockEnd ? Math.max(0, Math.floor((clockEnd.getTime() - now) / 1_000)) : null,
+      awaitingRules: onRules,
+      deadlineAt: clockEnd, submittedAt: attempt?.submittedAt ?? null, lastHeartbeatAt: attempt?.lastHeartbeatAt ?? null,
       connection: !active ? "inactive" : now - heard <= onlineWindowMs ? "online" : "offline",
       gapSeconds: attempt?.gapSeconds ?? 0, timeCreditSec: attempt?.timeCreditSec ?? 0, inReviewPause: Boolean(attempt?.reviewUntil),
       handRaisedAt: active ? attempt.handRaisedAt : null, handMessage: active ? attempt.handMessage : null,

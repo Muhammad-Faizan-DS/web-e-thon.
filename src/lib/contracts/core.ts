@@ -110,6 +110,8 @@ export const startInput = z.union([
   z.object({ sandbox: z.literal(true), deviceCheck }).strict(),
 ]);
 export const heartbeatInput = z.union([session, z.object({ takeover: z.literal(true), deviceCheck }).strict()]);
+/** Acknowledge the rules screen: starts the server clock and consumes the activation key (PRD §5 step 12). */
+export const beginInput = heartbeatInput;
 export const mutateAttempt = session;
 export const flagInput = session.extend({ flagged: z.boolean() });
 /** "Ask examiner": raise (with an optional short note) or lower the hand. */
@@ -156,6 +158,8 @@ export interface AttemptState {
   submittedAt: string | null;
   sessionId?: string;
   isSandbox: boolean;
+  /** True until the candidate acknowledges the rules screen; the clock and key have not started yet. */
+  awaitingRules: boolean;
   openLimit: number | null;
   reviewUntil: string | null;
   integrityMode: ExamSettings["integrityMode"];
